@@ -384,11 +384,9 @@ export class Match {
     if (sim.done) {
       this.linger += dt;
       if (this.linger > 0.42) {
-        // Discs that get taken off for a foul or a line call slide away rather than vanish.
+        // Discs that get taken off for a foul or a line call meet their end right where they were sitting.
         const keep = new Set(this.pending.discs.map(d => d.id));
-        if (this.pending.phase === 'aim' || this.g.board === 'crokinole') for (const d of sim.live) if (!keep.has(d.id)) {
-          const l = Math.hypot(d.x, d.y) || 1; view.fall(d, d.x / l * 13.35, d.y / l * 13.35, 'ditch', this.owner(d));
-        }
+        if (this.pending.phase === 'aim' || this.g.board === 'crokinole') for (const d of sim.live) if (!keep.has(d.id)) view.remove(d, this.owner(d));
         this.commit(this.pending);
       }
     }

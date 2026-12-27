@@ -139,9 +139,10 @@ export function faceOf(d, skins, striker) {
 }
 
 const reels = new Map();
-/** One frame of a death sequence as pixel art. r is the disc radius in page pixels, t runs 0 to 1. */
-export function deathFrame(who, kind, r, t) {
-  const D = deathById(kind), n = Math.round(D.secs * 12), f = Math.min(n - 1, Math.floor(t * n)), R = Math.round(r * 2) / 2, id = `${D.id}:${who.evil}:${who.id}:${who.wear}:${R}:${f}`;
+/** One frame of a death sequence as pixel art. r is the disc radius in page pixels, t runs 0 to 1.
+ *  room: how far left, right and up can be seen, in disc radii, so that words stay readable. */
+export function deathFrame(who, kind, r, t, room = [-BOX.x, BOX.w - BOX.x, -BOX.y]) {
+  const D = deathById(kind), n = Math.round(D.secs * 12), f = Math.min(n - 1, Math.floor(t * n)), R = Math.round(r * 2) / 2, see = [Math.ceil(room[0] * 4) / 4, Math.floor(room[1] * 4) / 4, Math.ceil(room[2] * 4) / 4], id = `${see}:${D.id}:${who.evil}:${who.id}:${who.wear}:${R}:${f}`;
   if (!reels.has(id)) {
     if (reels.size > 700) reels.clear();
     const tok = (c, x, y, { rot = 0, sx = 1, sy = sx, mood = 'calm', bald = false } = {}) => {
@@ -150,7 +151,7 @@ export function deathFrame(who, kind, r, t) {
       drawDisc(c, 1, who.base, who.edge, who.paint); drawFace(c, 0.92, who, { mood, bald, ly: 0.5 });
       c.restore();
     };
-    reels.set(id, pixelate(Math.ceil(BOX.w * R), Math.ceil(BOX.h * R), c => { c.scale(R, R); c.translate(BOX.x, BOX.y); D.play(c, (f + 0.5) / n, (x, y, o) => tok(c, x, y, o)); }, { over: 3, levels: 12, dither: 0.3 }));
+    reels.set(id, pixelate(Math.ceil(BOX.w * R), Math.ceil(BOX.h * R), c => { c.room = see; c.scale(R, R); c.translate(BOX.x, BOX.y); D.play(c, (f + 0.5) / n, (x, y, o) => tok(c, x, y, o)); }, { over: 3, levels: 12, dither: 0.3 }));
   }
   return reels.get(id);
 }
@@ -261,10 +262,13 @@ export class Renderer {
   /** who: whose disc it was, if it should go out in style once it has landed. */
   fall(d, x, y, kind, who) { this.falls.push({ d: { ...d }, x0: d.x, y0: d.y, x, y, kind, who, t: 0 }); }
 
-  /** Starts a death scene, unless there is already a crowd or one is playing on that spot. */
+  /** Takes a disc off the board from where it sits: in style if it can, otherwise it just fades. */
+  remove(d, who) { if (!who || !this.die(who, d.x, d.y, d.r)) this.falls.push({ d: { ...d }, x0: d.x, y0: d.y, x: d.x, y: d.y, kind: 'gone', t: 0 }); }
+
+  /** Starts a death scene, unless there is already a crowd or one is playing on that spot. Says whether it did. */
   die(who, x, y, r) {
-    if (this.calm || !who.die || this.deaths.length > 2 || this.deaths.some(d => Math.hypot(d.x - x, d.y - y) < 4)) return;
-    this.deaths.push({ who, x, y, r, t: 0, cue: 0 });
+    if (this.calm || !who.die || this.deaths.length > 2 || this.deaths.some(d => Math.hypot(d.x - x, d.y - y) < 4)) return false;
+    return !!this.deaths.push({ who, x, y, r, t: 0, cue: 0 });
   }
   /** Drawn underneath the discs in play, so the next shot can be lined up while this goes on. */
   drawDeath(d, dt) {
@@ -272,10 +276,13 @@ export class Renderer {
     d.t += dt / D.secs;
     while (D.sounds[d.cue]?.[0] <= d.t) this.sfx?.(D.sounds[d.cue++][1]);
     if (d.t >= 1) return;
-    const s = deathFrame(d.who, D.id, r, d.t), [x, y] = this.toScreen(d.x, d.y), q = v => Math.round(v * this.dpr) / this.dpr;
-    const w = s.width * z, h = s.height * z, off = x < -40 || y < -40 || x > this.w + 40 || y > this.h + 40;
-    if (off) return;   // zoomed in somewhere else
-    this.c.drawImage(s, q(Math.max(0, Math.min(this.w - w, x - BOX.x * r * z))), q(Math.max(0, Math.min(this.h - h, y - BOX.y * r * z))), w, h);
+    let [x, y] = this.toScreen(d.x, d.y); const R = r * z, q = v => Math.round(v * this.dpr) / this.dpr;
+    if (x < -40 || y < -40 || x > this.w + 40 || y > this.h + 40) return;   // zoomed in somewhere else
+    // It happens where the disc went. Near the edge of the screen it may budge by one disc's radius at most, and the scenery gets cropped.
+    const budge = (v, lo, hi) => v + Math.max(-R, Math.min(R, Math.max(lo, Math.min(hi, v)) - v));
+    x = budge(x, BOX.x * R, this.w - (BOX.w - BOX.x) * R); y = budge(y, BOX.y * R, this.h - (BOX.h - BOX.y) * R);
+    const s = deathFrame(d.who, D.id, r, d.t, [Math.max(-BOX.x, -x / R), Math.min(BOX.w - BOX.x, (this.w - x) / R), Math.max(-BOX.y, -y / R)]);
+    this.c.drawImage(s, q(x - BOX.x * R), q(y - BOX.y * R), s.width * z, s.height * z);
   }
 
   draw(scene, dt) {
@@ -391,9 +398,9 @@ export class Renderer {
 
   drawFall(f, skins, striker, dt) {
     f.t += dt / (f.kind === 'hole' ? 0.28 : 0.5);
-    const t = Math.min(1, f.t), e = 1 - (1 - t) * (1 - t), c = this.c;
+    const t = Math.min(1, f.t), e = 1 - (1 - t) * (1 - t), c = this.c, less = { hole: 0.4, ditch: 0.15, gone: 0.6 }[f.kind];
     c.globalAlpha = f.kind === 'hole' ? 1 - t * 0.85 : 1 - t * t;
-    this.drawAt({ ...f.d, x: f.x0 + (f.x - f.x0) * e, y: f.y0 + (f.y - f.y0) * e }, skins, striker, 1 - (f.kind === 'hole' ? 0.4 : 0.15) * t);
+    this.drawAt({ ...f.d, x: f.x0 + (f.x - f.x0) * e, y: f.y0 + (f.y - f.y0) * e }, skins, striker, 1 - less * t);
     c.globalAlpha = 1;
   }
 

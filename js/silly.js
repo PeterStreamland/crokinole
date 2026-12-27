@@ -7,7 +7,14 @@ const ease = k => k * k * (3 - 2 * k);
 const shape = (c, pts, fill, line = 0.12) => { c.beginPath(); pts.forEach(p => c.lineTo(p[0], p[1])); c.closePath(); c.fillStyle = fill; c.fill(); if (line) { c.lineWidth = line; c.lineJoin = 'round'; c.strokeStyle = INK; c.stroke(); } };
 const ell = (c, x, y, a, b, fill, line = 0.12, rot = 0) => { c.beginPath(); c.ellipse(x, y, Math.max(0, a), Math.max(0, b), rot, 0, TAU); c.fillStyle = fill; c.fill(); if (line) { c.lineWidth = line; c.strokeStyle = INK; c.stroke(); } };
 const path = (c, pts, w, col) => { c.lineCap = 'round'; c.lineJoin = 'round'; c.lineWidth = w; c.strokeStyle = col; c.beginPath(); pts.forEach(p => c.lineTo(p[0], p[1])); c.stroke(); };
-const words = (c, x, y, text, size, col = '#fff') => { c.font = `${size}px "Jersey 10", sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round'; c.lineWidth = 0.4; c.strokeStyle = INK; c.strokeText(text, x, y); c.fillStyle = col; c.fillText(text, x, y); };
+/** Speech and sound effects, shifted or shrunk to stay inside c.room, the part of the scene that is on screen. */
+const words = (c, x, y, text, size, col = '#fff') => {
+  const [l, r, top] = c.room, font = s => { c.font = `${s}px "Jersey 10", sans-serif`; return c.measureText(text).width / 2 + 0.25; };
+  let half = font(size);
+  if (half * 2 > r - l) { size *= (r - l) / (half * 2); half = font(size); }
+  x = Math.max(l + half, Math.min(r - half, x)); y = Math.max(top + size * 0.5, y);
+  c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round'; c.lineWidth = 0.4; c.strokeStyle = INK; c.strokeText(text, x, y); c.fillStyle = col; c.fillText(text, x, y);
+};
 
 /**
  * Where the parts of a face are, in head units: the head is a circle of radius 1 at 0,0 with its crown at y = -1.
@@ -100,7 +107,7 @@ export const DEATHS = [
     const reel = (1 - fall) * Math.sin(t * 38) * 0.8, end = 1 - cl(t, 0.95, 1);
     ell(c, 0.3, 1.12, 2.3 * sauce * end, 0.55 * sauce * end, '#d8201c', 0.1);
     tok(reel + fall * 0.4, 0.62 * fall, { rot: fall * 1.45 + reel * 0.4, sx: end, sy: end, mood: fall > 0.9 ? 'dead' : 'scared' });
-    if (t < 0.2) words(c, 0, -2, 'AAARGH!', 1.5); else if (t > 0.29 && t < 0.4) words(c, 0, -1.5, 'ow.', 1.3); else if (t > 0.45 && t < 0.6) words(c, 0, -2.2, 'AND ANOTHER THING', 1.05); else if (t > 0.77 && t < 0.86) words(c, 0, -1.7, 'tell my mum', 1.15);
+    if (t < 0.2) words(c, 0, -2, 'AAARGH!', 1.5); else if (t > 0.29 && t < 0.4) words(c, 0, -1.5, 'ow.', 1.3); else if (t > 0.45 && t < 0.6) words(c, 0, -2, 'AND ALSO', 1.4); else if (t > 0.77 && t < 0.86) words(c, 0, -1.7, 'tell my mum', 1.15);
   } },
   { id: 'funeral', name: 'Tiny Funeral', secs: 4.4, need: { stat: 'died', n: 10, text: 'Get 10 discs knocked off' }, sounds: [[0.12, 'thud'], [0.26, 'bell'], [0.44, 'bell'], [0.62, 'bell'], [0.8, 'pop']], play(c, t, tok) {
     const end = cl(t, 0.95, 1), sink = ease(cl(t, 0.03, 0.2)), up = ease(cl(t, 0.2, 0.28)), walk = ease(cl(t, 0.3, 0.42)), bow = Math.max(0, Math.sin(cl(t, 0.46, 0.7) * TAU * 1.5)) * 0.35;
