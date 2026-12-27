@@ -4,8 +4,8 @@ import { makeShot, setup, speedOf, polar, other } from './games/common.js';
 import { think } from './ai.js';
 import { play, buzz, wake } from './audio.js';
 import { profile, bump } from './profile.js';
-import { pullPower, pullLength, sway } from './aim.js';
-import { shout, pick, voice } from './lines.js';
+import { pullPower, pullLength, sway, HANDS } from './aim.js';
+import { shout, pick, voice, versus } from './lines.js';
 
 const TURN_SECS = 45;
 const norm = a => Math.atan2(Math.sin(a), Math.cos(a));
@@ -46,7 +46,7 @@ export class Match {
     }
     this.place = g.placement(state);
     this.clock = this.kind === 'online' ? TURN_SECS : 0;
-    this.warned = 0;
+    this.warned = 0; this.waited = 0; this.nagged = false;
     this.spin = 0;
     if (this.place.type === 'arc') {
       let off = 0;
@@ -67,6 +67,7 @@ export class Match {
     if (this.isMine()) { if (this.kind !== 'local') { play('turn'); buzz(20); } }
     else if (this.kind === 'cpu') { this.thinking = think(g, state, this.level); this.thought = null; this.thinkFor = 0; }
     this.dirty = true;
+    this.mutter();
   }
 
   disc(id) { return this.state.discs.find(d => d.id === id); }
@@ -122,27 +123,76 @@ export class Match {
     if (this.kind === 'online' && mine) this.online.shot(shot, after);
     this.pending = after;
     this.sim = setup(g, state, shot);
-    this.acc = 0; this.linger = 0; this.binned = 0;
+    this.acc = 0; this.linger = 0; this.binned = 0; this.near = Infinity; this.welly = shot.p > 930;
     if (this.place.type === 'arc') this.pos = null;
     this.gain = (after.gained ?? [0, 0]).slice();
     play('flick', shot.p / 1000); buzz(8 + shot.p / 60);
   }
 
   commit(after) {
-    const seat = this.shooterSeat, n = after.note, sim = this.sim, shotId = sim?.shooter?.id;
+    const seat = this.shooterSeat, n = after.note, sim = this.sim, before = this.state, shotId = sim?.shooter?.id;
     this.state = after;
     if (n) {
-      const good = n.kind === 'great';
-      if (good) { play('great'); this.quip(seat, 'great', 0.75); if (!this.skins[other(seat)].doubts && !this.skins[other(seat)].accuses) this.quip(other(seat), 'hurt', 0.25, 1400); }
-      else if (n.kind === 'bad') { play('bad'); buzz([30, 40, 30]); this.quip(seat, 'bad', 0.7); }
+      if (n.kind === 'great') play('great');
+      else if (n.kind === 'bad') { play('bad'); buzz([30, 40, 30]); }
+      this.ui.react(seat, n.kind === 'great' ? 'win' : n.kind === 'bad' ? 'sad' : 'idle');
       this.ui.toast(n.text, n.kind);
     }
     const g20 = after.gained?.[seat] ?? 0;
     if (g20 && this.kind !== 'local' && seat === this.me) bump('twenties', g20);
     if (g20 && this.kind === 'local') bump('twenties', g20);
+    this.comment(before, after, seat, sim);
     this.blowWhistle(other(seat));
     if (shotId !== undefined) { this.demandId(other(seat), shotId); this.cryFoul(other(seat), sim); }
     this.beginTurn();
+  }
+
+  /** Picks the most interesting thing about the shot and has somebody mention it. */
+  comment(before, after, seat, sim) {
+    const foe = other(seat), special = ['doubts', 'accuses', 'ref'].some(k => this.skins[foe][k]);
+    const note = after.note?.kind, twenties = after.gained?.[seat] ?? 0;
+    this.streak = twenties ? (this.streakSeat === seat ? this.streak : 0) + 1 : this.streakSeat === seat ? 0 : this.streak;
+    if (twenties) this.streakSeat = seat;
+    if (!sim) return void this.quip(seat, 'bad', 0.7);
+    const gone = o => sim.discs.filter(d => d.o === o && d.out && d.out !== 'hole' && d.id !== sim.shooter.id).length;
+    const holed = this.g.board === 'crokinole' && this.g.id !== 'curl' && this.g.id !== 'knockout';
+    const open = holed && !before.discs.some(d => d.o === foe);
+    const last = before.left && before.left[seat] === 1;
+    const said = [
+      [seat, 'streak', twenties && this.streak > 1, 1],
+      [foe, 'choke', last && note === 'bad', 0.85],
+      [seat, 'miss20', open && !twenties && this.near < 2.4, 0.8],
+      [seat, 'own', this.g.board === 'crokinole' && gone(seat) > 0 || this.g.id === 'knockout' && sim.shooter.out, 0.8],
+      [seat, 'carnage', this.g.board === 'crokinole' && gone(foe) > 1, 0.85],
+      [seat, 'great', note === 'great', 0.75],
+      [seat, 'peg', holed && note !== 'great' && sim.pegHits.some(([, id]) => id === sim.shooter.id), 0.4],
+      [seat, 'welly', this.welly, 0.6],
+      [seat, 'bad', note === 'bad', 0.7],
+    ].some(([who, mood, is, chance]) => is && this.quip(who, mood, chance));
+    if (!special && (note === 'great' || gone(foe))) this.quip(foe, 'hurt', said ? 0.3 : 0.5, 900);
+  }
+
+  /** Something to say as a turn begins: a big gap in the score, or the last disc of the round. */
+  mutter() {
+    const s = this.state, me = s.turn, foe = other(me);
+    if (s.left?.[me] === 1 && (s.left[foe] <= 1)) { this.quip(foe, 'last', 0.6, 700); return; }
+    const gap = { knockout: 3, carrooka: 14, crokinole: 40, blackhole: 40, pinball: 40 }[this.g.id];
+    if (!gap || this.gapRound === s.round) return;
+    const [a, b] = this.g.hud(s).big.map(Number), d = a - b;
+    if (Math.abs(d) < gap) return;
+    this.gapRound = s.round;
+    const up = d > 0 ? 0 : 1;
+    if (Math.random() < 0.5) this.quip(up, 'ahead', 1, 900); else this.quip(other(up), 'behind', 1, 900);
+  }
+
+  /** Whoever is waiting gets bored. */
+  nag(dt) {
+    this.waited += dt;
+    if (this.nagged || this.waited < 11) return;
+    this.nagged = true;
+    const foe = other(this.state.turn);
+    if (Math.random() < 0.3) { const l = versus(this.skins[foe], this.skins[this.state.turn]); if (l) return this.ui.say(foe, l); }
+    this.quip(foe, 'dither');
   }
 
   /** Aaron calls technical fouls on the other player. Pure theatre: the score never changes. */
@@ -180,9 +230,11 @@ export class Match {
   }
 
   quip(seat, mood, chance = 1, delay = 0) {
-    if (Math.random() > chance) return;
-    const line = pick(voice(this.skins[seat])[mood]);
+    const lines = voice(this.skins[seat])[mood];
+    if (!lines || Math.random() > chance) return false;
+    const line = pick(lines);
     setTimeout(() => { if (!this.stopped) this.ui.say(seat, line); }, delay);
+    return true;
   }
   taunt(seat) {
     const now = performance.now();
@@ -190,7 +242,7 @@ export class Match {
     this.taunted = now;
     if (this.kind === 'online') {
       if (seat !== this.me) return;
-      const i = Math.floor(Math.random() * 3);
+      const i = Math.floor(Math.random() * voice(this.skins[seat]).taunt.length);
       this.online.send('emote', { n: i });
       return this.ui.say(seat, voice(this.skins[seat]).taunt[i]);
     }
@@ -203,7 +255,7 @@ export class Match {
     on.shot = (shot, after) => { const m = { shot, after }; if (this.sim) this.queue.push(m); else this.applyRemote(m); };
     on.resync = state => { this.queue = []; clearTimeout(this.cardTimer); this.ui.uncard(); this.state = structuredClone(state); this.beginTurn(); };
     on.aim = a => { if (!this.sim && !this.isMine()) { this.remote = a; this.dirty = true; } };
-    on.emote = d => this.ui.say(other(this.me), voice(this.skins[other(this.me)]).taunt[Math.abs(d) % 3]);
+    on.emote = d => this.ui.say(other(this.me), voice(this.skins[other(this.me)]).taunt[Math.abs(d) % 60 % voice(this.skins[other(this.me)]).taunt.length]);
     on.peer = alive => { this.peerAlive = alive; this.ui.link(this); };
     on.status = () => this.ui.link(this);
     on.left = () => this.ui.left(this);
@@ -225,6 +277,7 @@ export class Match {
     if (this.sim) this.advance(dt);
     else if (this.thinking) this.ponder(dt);
     else if (this.pull) this.hold(dt);
+    if (!this.sim && !this.thinking && this.state.phase === 'aim') this.nag(dt);
     if (this.clock > 0 && !this.sim && this.state.phase === 'aim') this.tick(dt);
     if (this.online && !this.sim && this.isMine() && !this.aimSent && now - (this.sentAt ?? 0) > 220 && this.state.phase === 'aim' && this.pos) {
       this.aimSent = true; this.sentAt = now;
@@ -259,7 +312,7 @@ export class Match {
   advance(dt) {
     const { sim, view, skins } = this;
     this.acc += dt;
-    while (this.acc >= DT && !sim.done) { sim.step(); this.acc -= DT; }
+    while (this.acc >= DT && !sim.done) { sim.step(); this.acc -= DT; if (!sim.shooter.out) this.near = Math.min(this.near, Math.hypot(sim.shooter.x, sim.shooter.y)); }
     let loud = 0;
     for (const e of sim.events) {
       if (e.type === 'hit' || e.type === 'peg' || e.type === 'rail' || e.type === 'bumper') {
@@ -364,17 +417,17 @@ export class Match {
 
   // Input ----------------------------------------------------------------
   /** Screen pixels for a full-power pull. */
-  get reach() { return Math.max(120, Math.min(190, Math.min(innerWidth, innerHeight) * 0.4)); }
+  get reach() { return Math.max(120, Math.min(190, Math.min(innerWidth, innerHeight) * 0.4)) * (this.pull?.hand ?? HANDS.touch).reach; }
 
-  startPull(x, y) { this.pull = { x, y, dx: 0, dy: 0, sx: 0, sy: 0, held: 0, phase: Math.random() * 9, notch: 0 }; }
-  /** Called every frame while a finger is down: smooths the drag, then adds the wobble. */
+  startPull(x, y, hand) { this.pull = { x, y, hand, dx: 0, dy: 0, sx: 0, sy: 0, held: 0, notch: 0 }; }
+  /** Called every frame while a finger is down: smooths the drag, then adds the swing. */
   hold(dt) {
-    const q = this.pull, k = 1 - Math.exp(-dt * 28);
+    const q = this.pull, k = 1 - Math.exp(-dt * q.hand.smooth);
     q.sx += (q.dx - q.sx) * k; q.sy += (q.dy - q.sy) * k;
     const l = Math.hypot(q.sx, q.sy), base = pullPower(l, this.reach);
     if (!base) { this.power = 0; q.held = 0; return; }
     q.held += dt;
-    const w = sway(base, q.held, q.phase);
+    const w = sway(base, q.held, q.hand.wobble);
     this.angle = norm(Math.atan2(-q.sy, -q.sx) - this.view.rot + w.a);
     this.power = Math.max(0.01, Math.min(1, base + w.p));
     this.target = { x: this.pos.x + Math.cos(this.angle) * 12, y: this.pos.y + Math.sin(this.angle) * 12 };
@@ -418,7 +471,7 @@ export class Match {
           const d = this.place.ids.map(id => this.disc(id)).sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y))[0];
           if (d.id !== this.sel && Math.hypot(d.x - p.x, d.y - p.y) < 1.4) { this.sel = d.id; this.pos = d; this.aimAtDefault(); play('tap'); }
         }
-        mode = 'pull'; this.startPull(e.clientX, e.clientY);
+        mode = 'pull'; this.startPull(e.clientX, e.clientY, e.pointerType === 'mouse' ? HANDS.mouse : HANDS.touch);
       }
       pid = e.pointerId; cv.setPointerCapture(pid);
     }, o);
@@ -450,8 +503,8 @@ export class Match {
       if (move) { this.slide(move * 1.5); return; }
       if (turn || draw) {
         e.preventDefault();
-        if (!this.pull) { this.startPull(0, 0); const a = this.angle + this.view.rot, l = pullLength(0.12, this.reach); this.pull.dx = this.pull.sx = -Math.cos(a) * l; this.pull.dy = this.pull.sy = -Math.sin(a) * l; }
-        const q = this.pull, a = Math.atan2(q.dy, q.dx) - (turn ?? 0) * (e.shiftKey ? 0.05 : 0.01), l = Math.max(0, Math.min(this.reach, Math.hypot(q.dx, q.dy) + (draw ?? 0) * 3));
+        if (!this.pull) { this.startPull(0, 0, HANDS.keys); const a = this.angle + this.view.rot, l = pullLength(0.12, this.reach); this.pull.dx = this.pull.sx = -Math.cos(a) * l; this.pull.dy = this.pull.sy = -Math.sin(a) * l; }
+        const q = this.pull, a = Math.atan2(q.dy, q.dx) - (turn ?? 0) * (e.shiftKey ? 0.05 : 0.007), l = Math.max(0, Math.min(this.reach, Math.hypot(q.dx, q.dy) + (draw ?? 0) * 3));
         q.dx = Math.cos(a) * l; q.dy = Math.sin(a) * l;
       } else if (e.key === 'Enter' && this.pull) { e.preventDefault(); this.letGo(true); }
       else if (e.key === 'Escape' && this.pull) this.letGo(false);

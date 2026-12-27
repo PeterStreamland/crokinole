@@ -5,6 +5,7 @@ import { BOARD, COLOURS } from './games/carrooka.js';
 import { edgeAt } from './games/knockout.js';
 import { polar } from './games/common.js';
 import { drawFace } from './skins.js';
+import { pixelate } from './pixel.js';
 
 const TAU = Math.PI * 2;
 export const FACE = {
@@ -122,7 +123,7 @@ const poolPaint = (id, k) => (c, r) => {
   const col = POOL[(id - 1) % 8 % 7];
   if (k === 'b') { c.save(); circle(c, r); c.clip(); c.fillStyle = col; c.fillRect(-r, -r * 0.42, r * 2, r * 0.84); c.restore(); }
   c.fillStyle = '#fff'; circle(c, r * 0.42); c.fill();
-  c.fillStyle = '#16161c'; c.font = `900 ${r * 0.62}px "Barlow Condensed", sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillStyle = '#16161c'; c.font = `${r * 0.86}px "Jersey 10", sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle';
   c.fillText(id, 0, r * 0.05);
 };
 /** Colours and pattern for any disc in any game. */
@@ -153,7 +154,8 @@ export class Renderer {
     this.scale = Math.min(box.width, box.height) / 2 / this.g.viewR;
     this.cx = box.width / 2; this.cy = box.height / 2;
     const size = this.scale * this.g.viewR * 2 * this.dpr;
-    this.board = paintBoard(this.g, this.skin, size);
+    const n = Math.max(40, Math.round(size / this.dpr / 1.5)), big = paintBoard(this.g, this.skin, n * 3);
+    this.board = pixelate(n, n, c => c.drawImage(big, 0, 0, n, n), { over: 3, levels: 12, dither: 0.7, outline: '#140a20' });
     this.light = paintLight(this.g, size);
     this.sprites.clear();
   }
@@ -171,10 +173,8 @@ export class Renderer {
     const [base, edge, paint, key] = faceOf(d, skins, striker);
     const id = `${key}:${d.r}`;
     if (!this.sprites.has(id)) {
-      const r = d.r * this.scale * this.dpr, cv = canvas(r * 2 + 4), c = cv.getContext('2d');
-      c.translate(cv.width / 2, cv.height / 2);
-      drawDisc(c, r, base, edge, paint);
-      this.sprites.set(id, cv);
+      const r = d.r * this.scale, n = Math.ceil(r * 2) + 2;
+      this.sprites.set(id, pixelate(n, n, c => { c.translate(n / 2, n / 2); drawDisc(c, r, base, edge, paint); }, { levels: 14, dither: 0.4 }));
     }
     return this.sprites.get(id);
   }
@@ -201,6 +201,7 @@ export class Renderer {
 
     const S = this.g.viewR * scale;
     c.save(); c.translate(this.cx, this.cy);
+    c.imageSmoothingEnabled = false;
     c.save(); c.rotate(this.rot); c.drawImage(this.board, -S, -S, S * 2, S * 2);
     c.scale(scale, scale); this.under(c, scene);
     c.restore();
@@ -245,19 +246,19 @@ export class Renderer {
       p.t += dt;
       const [x, y] = this.toScreen(p.x, p.y), s = Math.min(1, p.t * 7) * (1 + 0.25 * Math.max(0, 1 - p.t * 5));
       c.save();
-      c.font = '34px "Lilita One", sans-serif'; c.textAlign = 'center'; c.lineJoin = 'round';
+      c.font = '50px "Jersey 10", sans-serif'; c.textAlign = 'center'; c.lineJoin = 'round';
       const full = c.measureText(p.text).width + 20, fit = Math.min(1, this.w / full), half = full * fit / 2;
       c.translate(Math.max(half, Math.min(this.w - half, x)), Math.max(30, y - 16 - p.t * 26)); c.scale(s * fit, s * fit);
       c.globalAlpha = Math.min(1, (1.3 - p.t) * 3);
-      c.lineWidth = 7; c.strokeStyle = '#08234f'; c.strokeText(p.text, 0, 0); c.fillStyle = p.colour; c.fillText(p.text, 0, 0);
+      c.lineWidth = 9; c.strokeStyle = '#140a20'; c.strokeText(p.text, 0, 0); c.fillStyle = p.colour; c.fillText(p.text, 0, 0);
       c.restore();
     }
     this.pops = this.pops.filter(p => p.t < 1.3);
   }
 
   drawAt(d, skins, striker, k = 1) {
-    const [x, y] = this.toScreen(d.x, d.y), sp = this.sprite(d, skins, striker), w = sp.width / this.dpr * k;
-    this.c.drawImage(sp, x - w / 2, y - w / 2, w, w);
+    const [x, y] = this.toScreen(d.x, d.y), sp = this.sprite(d, skins, striker), w = sp.width * k, q = v => Math.round(v * this.dpr) / this.dpr;
+    this.c.drawImage(sp, q(x - w / 2), q(y - w / 2), w, w);
   }
 
   /** Everyone watches whatever is moving, and anyone about to be hit looks alarmed. */
@@ -279,12 +280,20 @@ export class Renderer {
       if (!look || look === d || (look.x === d.x && look.y === d.y)) look = { x: 0, y: 0 };
       const [x, y] = this.toScreen(d.x, d.y), [tx, ty] = this.toScreen(look.x, look.y);
       const l = Math.hypot(tx - x, ty - y) || 1;
-      c.save(); c.translate(x, y - d.r * this.scale * 0.03);
-      drawFace(c, d.r * this.scale * 0.92, who, {
-        lx: (tx - x) / l, ly: (ty - y) / l, mood, blink: !this.calm && (this.now * 0.31 + d.id * 0.37) % 1 < 0.035,
-      });
-      c.restore();
+      const turn = Math.round(Math.atan2(ty - y, tx - x) / TAU * 8) & 7, blink = !this.calm && (this.now * 0.31 + d.id * 0.37) % 1 < 0.035;
+      this.face(d, who, turn, mood, blink, x, y);
     }
+  }
+
+  /** Faces are drawn once per expression and direction, then stamped. */
+  face(d, who, turn, mood, blink, x, y) {
+    const id = `face:${who?.id}:${d.r}:${turn}:${mood}:${blink}`, r = d.r * this.scale;
+    if (!this.sprites.has(id)) {
+      const n = Math.ceil(r * 2.3) + 2, a = turn * TAU / 8;
+      this.sprites.set(id, pixelate(n, n, c => { c.translate(n / 2, n / 2); drawFace(c, r * 0.92, who, { lx: Math.cos(a), ly: Math.sin(a), mood, blink }); }, { levels: 14, dither: 0.3 }));
+    }
+    const s = this.sprites.get(id), q = v => Math.round(v * this.dpr) / this.dpr;
+    this.c.drawImage(s, q(x - s.width / 2), q(y - r * 0.03 - s.width / 2), s.width, s.width);
   }
 
   drawFall(f, skins, striker, dt) {

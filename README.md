@@ -42,12 +42,17 @@ Physics uses only operations that give identical results in every browser, so bo
 
 ## Adding a character
 
-1. Add an entry to `DISCS` in `js/skins.js`: colours, a brow and mouth, and optional `paint` (behind the face) and `over` (in front) drawings.
-2. Add a voice with the same id in `js/lines.js`. Each needs `intro`, `great`, `bad`, `hurt`, exactly three `taunt` lines, `win` and `lose`.
-3. Run `npm test`, which checks nothing is missing.
+1. Add an entry to `DISCS` in `js/skins.js`: colours, a brow and mouth, and optional `paint` (behind the face) and `over` (in front) drawings for their disc.
+2. Draw their full body in `BODIES` in `js/cast.js`, add a colour for their speech to `SPEECH`, and a crop position to `bust` in `js/scene.js`. Everything is drawn as shapes and turned into pixel art by `js/pixel.js`.
+3. Add a voice with the same id in `js/lines.js`. The top of that file says when each kind of line is used. Give everyone else a `vs` line for them too.
+4. Run `npm test`, which checks no lines are missing.
+
+## Shooting
+
+Pull back and let go. Direction sets the aim and distance sets the power. The aim swings on a fixed beat with no randomness, so releases can be timed. `js/aim.js` holds all the numbers, including the steadier settings for mouse, trackpad and keyboard.
 
 ## Rules notes
 
 Carrooka's maker doesn't publish full rules or dimensions online, so the spot positions, the break line and the shorter 3 and 6 red games are this project's own interpretation. Discs are drawn slightly larger than real ones, relative to the board, to suit a phone screen.
 
-Fonts: Barlow Condensed and Lilita One, both under the SIL Open Font License (see `fonts/`).
+Fonts: Jersey 10 and Lilita One, both under the SIL Open Font License (see `fonts/`).
