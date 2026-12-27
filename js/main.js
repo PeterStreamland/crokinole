@@ -156,8 +156,15 @@ function goHome() {
 
 // Sheets -----------------------------------------------------------------
 const sheet = $('sheet');
+/** The title and the closing buttons stay put, and whatever is between them scrolls if it has to. */
 function openSheet(...kids) {
-  $('sheet-body').replaceChildren(...kids);
+  const isBtn = k => k.classList.contains('btn'), head = kids[0].tagName === 'H2' ? 1 : 0;
+  let end = kids.length;
+  while (end > head && isBtn(kids[end - 1])) end--;
+  if (kids.length - end > 2) end = kids.length;   // a whole stack of them would leave no room on a small phone
+  $('sheet-head').replaceChildren(...kids.slice(0, head));
+  $('sheet-body').replaceChildren(...kids.slice(head, end));
+  $('sheet-foot').replaceChildren(...kids.slice(end));
   if (!sheet.open) sheet.showModal();
   $('sheet-body').scrollTop = 0;
 }
@@ -253,17 +260,17 @@ function setupSheet(kind) {
   parts.push(boardPicker(g));
   if (kind === 'cpu') parts.push(seg('Computer', Object.entries(LEVELS).map(([v, l]) => ({ v, t: l.name })), plan.level, v => { plan.level = profile.level = v; save(); }));
   parts.push(seg('Aiming line', GUIDES, plan.guide, v => { plan.guide = profile.guide = v; save(); }));
-  parts.push(button(kind === 'host' ? 'Create match' : 'Choose characters', 'yellow big', () => { closeSheet(); openSelect(); }));
   if (kind === 'host') {
     const box = el('input', { id: 'join-code', className: 'codebox', maxLength: 6, placeholder: 'CODE', autocomplete: 'off', autocapitalize: 'characters' });
     box.setAttribute('aria-label', 'Match code');
     const err = el('p', { className: 'fine' });
-    parts.push(el('h3', { textContent: 'Or join a friend' }), el('div', { className: 'two' }, box, button('Join', '', () => {
+    parts.push(el('h3', { textContent: 'Joining a friend instead?' }), el('div', { className: 'two' }, box, button('Join', '', () => {
       const code = cleanCode(box.value);
       if (code.length !== 6) { err.textContent = 'Codes are six letters or numbers.'; return; }
       closeSheet(); joinWith(code);
     })), err);
   }
+  parts.push(button(kind === 'host' ? 'Create match' : 'Choose characters', 'yellow big', () => { closeSheet(); openSelect(); }));
   openSheet(...parts);
 }
 
