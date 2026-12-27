@@ -7,7 +7,7 @@ import { gameById } from './games/index.js';
 const BEAT = 3000;
 const SAVE = 'crokinole-club-live';
 
-const badge = p => ({ name: String(p?.name ?? 'Player').slice(0, 14), disc: String(p?.disc ?? 'ryan').slice(0, 20) });
+const badge = p => ({ name: String(p?.name ?? 'Player').slice(0, 14), disc: String(p?.disc ?? 'ryan').slice(0, 20), wear: String(p?.wear ?? 'none').slice(0, 20), die: String(p?.die ?? 'keel').slice(0, 20) });
 const finite = (...n) => n.every(Number.isFinite);
 const okShot = s => s && finite(s.x, s.y, s.dx, s.dy, s.p, s.s, s.id) && s.p >= 0 && s.p <= 1000 && Math.abs(s.s) <= 1;
 const okState = (s, mode) => s && s.mode === mode && Array.isArray(s.discs) && s.discs.length < 40 &&

@@ -48,6 +48,10 @@
   <div class="dossier">
     <p id="who-bio"></p>
     <div id="who-stats"></div>
+    <div class="extras">
+      <button id="pick-wear"><span>Disguise</span><b></b></button>
+      <button id="pick-die"><canvas></canvas><span>Death</span><b></b></button>
+    </div>
   </div>
   <button id="lock-in" class="btn yellow big">Lock in</button>
 </section>
@@ -66,13 +70,14 @@
 
 <section id="match" class="screen" hidden>
   <header class="score">
-    <button class="plate" id="plate0"><canvas></canvas><span class="nm"></span><strong>0</strong></button>
+    <button class="plate" id="plate0"><span class="nm"></span><canvas></canvas><strong>0</strong></button>
     <div class="mid"><span id="mid-top"></span><small id="mid-sub"></small><em id="clock" hidden></em></div>
-    <button class="plate right" id="plate1"><canvas></canvas><span class="nm"></span><strong>0</strong></button>
+    <button class="plate right" id="plate1"><span class="nm"></span><canvas></canvas><strong>0</strong></button>
   </header>
   <div class="under"><span id="pips0" class="pips"></span><span id="tag0"></span><span id="tag1"></span><span id="pips1" class="pips"></span></div>
   <div class="stage">
     <canvas id="board"></canvas>
+    <div class="zoom"><button id="zoom-in" class="btn" aria-label="Zoom in">+</button><button id="zoom-out" class="btn" aria-label="Zoom out">-</button></div>
     <div id="toast" class="toast" role="status" hidden></div>
   </div>
   <div class="controls">

@@ -1,7 +1,9 @@
 // Full-body character sprites. Each is drawn in a 120 × 172 space with feet on y = 166, facing right.
 import { pixelate } from './pixel.js';
+import { disguiseById } from './silly.js';
 
 export const W = 120, H = 172;
+export const PAD = 28;   // spare rows above the figure, for hats
 const TAU = Math.PI * 2, INK = '#1a0f26';
 
 // Drawing kit -------------------------------------------------------------
@@ -65,13 +67,19 @@ function mouth(c, x, y, w, open, { tilt = 0, teeth = '#f6efd4', gap = false } = 
 const BODIES = {
   ryan(c, { b, talk, act, mood }) {
     const skin = '#d9b48a', coat = '#8f8a35', sad = mood === 'sad';
-    limb(c, [[50, 116], [47, 138], [46, 158]], 8, '#4b4257'); limb(c, [[64, 116], [67, 138], [68, 158]], 8, '#4b4257');
+    limb(c, [[50, 116], [47, 138], [46, 158]], 8, '#4b4257'); limb(c, [[64, 140], [67, 150], [68, 160]], 5.5, skin); limb(c, [[64, 116], [67, 134], [67.5, 144]], 8, '#4b4257');
     shoe(c, 45, 166, '#5a3a26'); shoe(c, 68, 166, '#5a3a26');
+    // The ankle tag. He says it's a fitness tracker.
+    box(c, 68, 153, 11, 5, '#2a2734'); box(c, 73, 153, 6, 8, '#55506a'); dot(c, 73.4, 152, 1.7, b ? '#ff3b30' : '#6d1a18');
     // Far arm steadies the lens.
     limb(c, [[70, 68 + b], [82, 84 + b], [88, sad ? 98 + b : 80 + b - act * 6]], 8, shadeOf(coat, -0.25));
     blob(c, [[44, 58 + b], [60, 53 + b], [74, 60 + b], [77, 84 + b], [82, 122], [86, 140], [66, 136], [58, 142], [48, 137], [32, 141], [38, 116], [40, 84 + b]], coat);
     line(c, [[60, 62 + b], [59, 90 + b], [58, 138]], 1.2, '#38340f'); dot(c, 63, 96 + b, 1.3, '#e8d68a'); dot(c, 63, 108 + b, 1.3, '#e8d68a');
     blob(c, [[66, 104 + b], [77, 103 + b], [78, 113 + b], [67, 114 + b]], shadeOf(coat, -0.12), { soft: false });
+    // Shirt undone much further than anybody asked for.
+    blob(c, [[57, 57 + b], [72, 59 + b], [66, 84 + b]], skin, { line: 0.9 });
+    for (const [x, y] of [[62, 63], [66, 66], [64, 70], [67, 73], [65, 77], [69, 63], [66, 61]]) line(c, [[x - 1, y + b], [x + 1, y + 1.6 + b]], 0.8, '#3d2a22');
+    line(c, [[58, 59 + b], [64, 69 + b], [71, 60 + b]], 1.5, '#ffc92e'); dot(c, 64, 70.5 + b, 1.8, '#ffc92e');
     // Bits of bush.
     for (const [x, y, a] of [[45, 72, 0.5], [71, 118, -0.6], [42, 120, 1], [50, 58, 0]]) { c.save(); c.translate(x, y + b); c.rotate(a); blob(c, [[-4, 0], [0, -2.4], [5, 0], [0, 2.4]], '#4fa03c', { line: 0.8 }); c.restore(); }
     dot(c, 50, 100 + b, 3, '#7a2338'); dot(c, 53, 103 + b, 1.7, '#7a2338');
@@ -81,13 +89,17 @@ const BODIES = {
     const hx = 72, hy = 32 + b + (sad ? 5 : 0);
     blob(c, [[hx - 13, hy - 12], [hx, hy - 17], [hx + 12, hy - 12], [hx + 13, hy], [hx + 15, hy + 9], [hx + 9, hy + 17], [hx - 2, hy + 14], [hx - 11, hy + 5]], skin);
     for (const [x, y] of [[-2, 11], [2, 13], [6, 15], [0, 8], [10, 13], [5, 11], [-5, 8]]) dot(c, hx + x, hy + y, 0.7, '#6e5238');
-    blob(c, [[hx - 15, hy + 3], [hx - 17, hy - 9], [hx - 9, hy - 20], [hx + 5, hy - 21], [hx + 15, hy - 14], [hx + 6, hy - 13], [hx + 9, hy - 8], [hx - 1, hy - 12], [hx - 5, hy - 5], [hx - 9, hy - 9], [hx - 10, hy + 4]], '#3d2a22');
-    line(c, [[hx + 2, hy - 20], [hx + 9, hy - 25]], 1.1, '#3d2a22'); line(c, [[hx - 3, hy - 20], [hx - 1, hy - 26]], 1.1, '#3d2a22');
+    blob(c, [[hx - 15, hy + 3], [hx - 17, hy - 9], [hx - 9, hy - 20], [hx + 5, hy - 21], [hx + 15, hy - 14], [hx + 6, hy - 13], [hx + 9, hy - 8], [hx - 1, hy - 12], [hx - 5, hy - 5], [hx - 9, hy - 9], [hx - 10, hy + 4]], '#2c1d18');
+    blob(c, [[hx - 12, hy], [hx - 17, hy + 3], [hx - 22, hy + 13], [hx - 20, hy + 23], [hx - 16, hy + 14], [hx - 11, hy + 6]], '#2c1d18');   // rat's tail
+    line(c, [[hx - 13, hy - 9], [hx - 6, hy - 17], [hx + 6, hy - 18]], 1.5, '#a08a78'); line(c, [[hx - 10, hy - 6], [hx - 4, hy - 13]], 1.1, '#6d584a');   // that shine is not product
+    dot(c, hx + 13, hy - 9, 1.6, '#bfe6ff'); dot(c, hx + 14.5, hy + 11, 1.4, '#bfe6ff'); dot(c, hx - 7, hy + 10, 1.3, '#bfe6ff');
+    line(c, [[hx - 3, hy + 2.6], [hx + 1, hy + 3.6], [hx + 5, hy + 2.6]], 1, '#9a6f5a');
     eye(c, hx + 1, hy - 3, 4.6, 4.8, { skin, lx: 1.6, ly: sad ? 1.5 : 0.3, lid: sad ? 0.45 : 0.12 });
     line(c, [[hx + 9, hy - 5], [hx + 14, hy - 2.5], [hx + 9, hy - 1]], 1.4, INK);   // the viewfinder eye
     line(c, [[hx - 4, hy - 10 + (sad ? 1 : 0)], [hx + 5, hy - 9]], 1.8, '#3d2a22');
     blob(c, [[hx + 7, hy - 3], [hx + 16, hy + 3], [hx + 14, hy + 7], [hx + 7, hy + 5]], shadeOf(skin, -0.06));
-    mouth(c, hx + 6, hy + 10, 5.5, talk, { tilt: -0.22, teeth: '#d9c65e' });
+    mouth(c, hx + 6, hy + 11, 6.2, talk, { tilt: -0.3, teeth: '#d9c65e' });
+    line(c, [[hx - 1, hy + 8], [hx + 6, hy + 6.4], [hx + 13, hy + 6.8]], 1.5, '#2c1d18');
     // Camera with a ridiculous lens.
     line(c, [[50, 60 + b], [58, 78 + b], [66, 84 + b]], 1.8, '#211a2c'); line(c, [[72, 58 + b], [76, 72 + b], [76, 80 + b]], 1.8, '#211a2c');
     c.save(); c.translate(72, (sad ? 96 : 84) + b - act * 6); c.rotate(sad ? 0.7 : -0.12 - act * 0.2);
@@ -266,20 +278,29 @@ const recolour = (d, k) => {
 };
 const shadow = (d, k) => { d[k] = 16; d[k + 1] = 12; d[k + 2] = 44; };
 
+// Where a disguise goes: centre and size of the skull, then of the face, and how far the head drops when sulking.
+const HEADS = { ryan: [71, 30, 16, 76, 31, 13, 5], karl: [62, 36, 19, 66, 37, 15, 3], aaron: [62, 25, 14, 67, 27, 11, 4], maureen: [60, 45, 20, 66, 52, 14, 3], lauren: [64, 37, 17, 69, 40, 12, 4], chav: [62, 42, 18, 68, 45, 14, 3] };
+function dressUp(c, id, wear, p) {
+  const D = disguiseById(wear), [x, y, r, fx, fy, fr, drop] = HEADS[id];
+  c.save(); c.translate(D.face ? fx : x, (D.face ? fy : y) + p.b + (p.mood === 'sad' ? drop : 0)); c.scale(D.face ? fr : r, D.face ? fr : r); D.wear(c); c.restore();
+}
+
 const sprites = new Map();
 /** One frame. pose: idle0, idle1, talk0, talk1, win0, win1, sad0, sad1. look: '', 'alt' or 'shadow'. */
-export function sprite(id, pose = 'idle0', flip = false, look = '') {
-  const key = `${id}:${pose}:${flip}:${look}`;
+export function sprite(id, pose = 'idle0', flip = false, look = '', wear = 'none') {
+  const key = `${id}:${pose}:${flip}:${look}:${wear}`;
   if (!sprites.has(key)) {
     const p = { b: /1$/.test(pose) ? 1 : 0, talk: pose === 'talk1' || pose === 'win1' ? 1 : 0, act: { win0: 0.4, win1: 1, talk1: 0.5 }[pose] ?? 0, mood: /^sad/.test(pose) ? 'sad' : 'calm', flip };
-    sprites.set(key, pixelate(W, H, c => {
+    sprites.set(key, pixelate(W, H + PAD, c => {
+      c.translate(0, PAD);
       if (flip) { c.translate(W, 0); c.scale(-1, 1); }
       BODIES[id](c, p);
+      dressUp(c, id, wear, p);
       // One light from the upper left ties the figure together.
       c.globalCompositeOperation = 'source-atop';
       const g = c.createLinearGradient(20, 10, 105, 160);
       g.addColorStop(0, 'rgba(255,226,160,.14)'); g.addColorStop(0.45, 'rgba(60,20,90,0)'); g.addColorStop(1, 'rgba(30,8,80,.36)');
-      c.fillStyle = g; c.fillRect(0, 0, W, H);
+      c.fillStyle = g; c.fillRect(0, -PAD, W, H + PAD);
       c.globalCompositeOperation = 'source-over';
     }, { outline: '#140a20', tweak: { alt: recolour, shadow }[look] }));
   }

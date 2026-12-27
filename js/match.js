@@ -4,8 +4,9 @@ import { makeShot, setup, speedOf, polar, other } from './games/common.js';
 import { think } from './ai.js';
 import { play, buzz, wake } from './audio.js';
 import { profile, bump } from './profile.js';
-import { pullPower, pullLength, sway, HANDS } from './aim.js';
+import { pullPower, pullLength, sway, roomFor, HANDS } from './aim.js';
 import { shout, pick, voice, versus } from './lines.js';
+import { GOB } from './gob.js';
 
 const TURN_SECS = 45;
 const norm = a => Math.atan2(Math.sin(a), Math.cos(a));
@@ -13,7 +14,7 @@ const norm = a => Math.atan2(Math.sin(a), Math.cos(a));
 export class Match {
   /**
    * o: { g, state, kind: 'local'|'cpu'|'online', me, skins, names, level, guide, online, view, ui }
-   * ui: { hud(m), say(seat, text), card(m, done), over(m), toast(text), slid(m) }
+   * ui: { hud(m), say(seat, text), card(m, done), over(m), toast(text), slid(m), zoomed(m) }
    */
   constructor(o) {
     Object.assign(this, o);
@@ -46,7 +47,7 @@ export class Match {
     }
     this.place = g.placement(state);
     this.clock = this.kind === 'online' ? TURN_SECS : 0;
-    this.warned = 0; this.waited = 0; this.nagged = false;
+    this.warned = 0; this.waited = 0; this.nagged = false; this.heckleAt = 3.5 + Math.random() * 4;
     if (this.place.type === 'arc') {
       let off = 0;
       for (const a of [0, 5, -5, 10, -10, 16, -16, 22, -22, 30, -30, 38, -38]) if (Math.abs(a) <= this.place.half && g.canPlace(state, polar(this.place.r, this.place.center + a))) { off = a; break; }
@@ -125,6 +126,8 @@ export class Match {
     this.acc = 0; this.linger = 0; this.binned = 0; this.near = Infinity; this.welly = shot.p > 930;
     if (this.place.type === 'arc') this.pos = null;
     this.gain = (after.gained ?? [0, 0]).slice();
+    this.lip = 0;
+    if (shot.p > 700) this.gob(this.sim.shooter, GOB.flung, 0.35); else if (shot.p < 260) this.gob(this.sim.shooter, GOB.soft, 0.4);
     play('flick', shot.p / 1000); buzz(8 + shot.p / 60);
   }
 
@@ -141,6 +144,7 @@ export class Match {
     if (g20 && this.kind !== 'local' && seat === this.me) bump('twenties', g20);
     if (g20 && this.kind === 'local') bump('twenties', g20);
     this.comment(before, after, seat, sim);
+    if (sim) this.gossip(after, seat, sim);
     this.blowWhistle(other(seat));
     if (shotId !== undefined) { this.demandId(other(seat), shotId); this.cryFoul(other(seat), sim); }
     this.beginTurn();
@@ -155,6 +159,10 @@ export class Match {
     if (!sim) return void this.quip(seat, 'bad', 0.7);
     const gone = o => sim.discs.filter(d => d.o === o && d.out && d.out !== 'hole' && d.id !== sim.shooter.id).length;
     const holed = this.g.board === 'crokinole' && this.g.id !== 'curl' && this.g.id !== 'knockout';
+    // Knock-offs count towards unlocks, for whoever is holding this phone.
+    const lost = gone(seat) + (sim.shooter.o === seat && sim.shooter.out === 'ditch' ? 1 : 0), won = gone(foe), all = this.kind === 'local';
+    if (all || seat === this.me) { bump('ditched', won); bump('died', lost); }
+    if (all || foe === this.me) bump('died', won);
     const open = holed && !before.discs.some(d => d.o === foe);
     const last = before.left && before.left[seat] === 1;
     const said = [
@@ -168,7 +176,8 @@ export class Match {
       [seat, 'welly', this.welly, 0.6],
       [seat, 'bad', note === 'bad', 0.7],
     ].some(([who, mood, is, chance]) => is && this.quip(who, mood, chance));
-    if (!special && (note === 'great' || gone(foe))) this.quip(foe, 'hurt', said ? 0.3 : 0.5, 900);
+    if (won && Math.random() < 0.4) this.quip(foe, 'dying', 1, 900);
+    else if (!special && (note === 'great' || won)) this.quip(foe, 'hurt', said ? 0.3 : 0.5, 900);
   }
 
   /** Something to say as a turn begins: a big gap in the score, or the last disc of the round. */
@@ -187,6 +196,7 @@ export class Match {
   /** Whoever is waiting gets bored. */
   nag(dt) {
     this.waited += dt;
+    if (this.waited > this.heckleAt && !this.pull) { this.heckleAt = this.waited + 7 + Math.random() * 6; this.heckle(); }
     if (this.nagged || this.waited < 11) return;
     this.nagged = true;
     const foe = other(this.state.turn);
@@ -228,6 +238,37 @@ export class Match {
     }, 800);
   }
 
+  /** A disc on the board gives somebody some lip. d can be a disc or a list to choose from. */
+  gob(d, lines, chance = 1, delay = 0) {
+    if (Array.isArray(d)) d = d[Math.floor(Math.random() * d.length)];
+    if (!profile.gob || !d || !lines || Math.random() > chance) return false;
+    const say = () => { if (!this.stopped && !this.pull && this.state.phase !== 'over') { this.view.chat(d.id, Array.isArray(lines) ? pick(lines) : lines); play('gob'); } };
+    if (delay) setTimeout(say, delay); else say();
+    return true;
+  }
+  /** The longer somebody takes over a shot, the more the discs have to say about it. */
+  heckle() {
+    const on = this.state.discs.filter(d => d.o >= 0 || this.g.board !== 'crokinole'), who = this.skins[this.state.turn], roll = Math.random();
+    const own = this.place.type === 'arc' ? { id: this.g.shooter(this.state, { x: 0, y: 0 }).id } : this.disc(this.sel);
+    if (!on.length || roll < 0.2) return this.gob(own, GOB.ghost);
+    if (roll < 0.38 && on.length > 1) {
+      const a = Math.floor(Math.random() * on.length), b = (a + 1 + Math.floor(Math.random() * (on.length - 1))) % on.length, [one, two] = pick(GOB.banter);
+      this.gob(on[a], one); return this.gob(on[b], two, 1, 1900);
+    }
+    if (roll < 0.62) return this.gob(on, GOB.digs[who.id.replace('-alt', '')]);
+    if (roll < 0.72 && GOB.wear[who.wear]) return this.gob(on, GOB.wear[who.wear]);
+    this.gob(on, GOB.aim);
+  }
+  /** What the discs make of the shot that has just finished. */
+  gossip(after, seat, sim) {
+    const foe = other(seat), on = after.discs.filter(d => d.o >= 0 || this.g.board !== 'crokinole'), team = o => on.filter(d => d.o === o);
+    const dead = o => sim.discs.some(d => d.o === o && d.out && d.id !== sim.shooter.id), me = on.find(d => d.id === sim.shooter.id);
+    if (after.phase !== 'aim') return;
+    if (after.gained?.[seat]) this.gob(on, GOB.twenty, 0.5, 500);
+    else if (dead(foe) && this.g.board === 'crokinole') { if (!this.gob(team(foe), GOB.grief, 0.45, 600)) this.gob(me, GOB.smug, 0.6, 500); }
+    else if (me && this.g.board === 'crokinole' && this.near < 2 && this.g.id !== 'curl') this.gob(me, GOB.near, 0.6, 400);
+    else if (after.note?.kind === 'bad' || !sim.struck.size) this.gob(on, GOB.miss, 0.65, 600);
+  }
   quip(seat, mood, chance = 1, delay = 0) {
     const lines = voice(this.skins[seat])[mood];
     if (!lines || Math.random() > chance) return false;
@@ -317,11 +358,15 @@ export class Match {
       if (e.type === 'hit' || e.type === 'peg' || e.type === 'rail' || e.type === 'bumper') {
         if (loud++ < 4) play(e.type, e.v);
         if (e.v > 35) { view.spark(e.x, e.y, '#fff3c9', Math.min(9, e.v / 9), e.v / 9); view.shake = Math.min(9, view.shake + e.v / 28); if (e.v > 60) buzz(12); }
+        if (e.type === 'hit' && e.v > 14 && this.lip < 2) {
+          const [a, b] = e.extra, d = a === sim.shooter ? b : a;
+          if (this.gob(d, d.o >= 0 && d.o === this.shooterSeat ? GOB.friendly : GOB.hit, 0.4)) this.lip++;
+        }
         if (e.type === 'bumper') view.spark(e.x, e.y, '#ff8fc0', 8, 9);
       } else if (e.type === 'sink') {
         play('sink'); buzz(25);
         const d = e.extra;
-        view.fall(d, e.x, e.y, 'hole');
+        view.fall(d, e.x, e.y, 'hole', this.g.id === 'knockout' || d.k === 'striker' ? this.owner(d) : null);
         if (d.o >= 0 && this.gain[d.o] > 0) {
           this.gain[d.o]--;
           view.spark(e.x, e.y, '#ffd60a', 26, 13);
@@ -330,7 +375,7 @@ export class Match {
       } else if (e.type === 'ditch') {
         play('ditch', e.v);
         const d = e.extra, l = Math.hypot(d.x, d.y) || 1, reach = this.g.id === 'knockout' ? l + 0.9 : 13.35;
-        view.fall(d, d.x / l * reach, d.y / l * reach, 'ditch');
+        view.fall(d, d.x / l * reach, d.y / l * reach, 'ditch', this.owner(d));
         this.out(d);
       }
     }
@@ -341,12 +386,13 @@ export class Match {
         // Discs that get taken off for a foul or a line call slide away rather than vanish.
         const keep = new Set(this.pending.discs.map(d => d.id));
         if (this.pending.phase === 'aim' || this.g.board === 'crokinole') for (const d of sim.live) if (!keep.has(d.id)) {
-          const l = Math.hypot(d.x, d.y) || 1; view.fall(d, d.x / l * 13.35, d.y / l * 13.35, 'ditch');
+          const l = Math.hypot(d.x, d.y) || 1; view.fall(d, d.x / l * 13.35, d.y / l * 13.35, 'ditch', this.owner(d));
         }
         this.commit(this.pending);
       }
     }
   }
+  owner(d) { return d.o >= 0 ? this.skins[d.o] : d.k === 'striker' ? this.skins[this.shooterSeat] : null; }
   out(d) {
     this.binned++;
     if (d.o < 0) return;
@@ -416,12 +462,16 @@ export class Match {
 
   // Input ----------------------------------------------------------------
   /** Screen pixels for a full-power pull. */
-  get reach() { return Math.max(120, Math.min(190, Math.min(innerWidth, innerHeight) * 0.4)) * (this.pull?.hand ?? HANDS.touch).reach; }
+  /** Pixels of pull for full power: a comfortable length, or less if the edge of the window is in the way. */
+  get reach() {
+    const q = this.pull, hand = q?.hand ?? HANDS.touch, full = Math.max(120, Math.min(190, Math.min(innerWidth, innerHeight) * 0.4)) * hand.reach;
+    return q && hand !== HANDS.keys && Math.hypot(q.sx, q.sy) > 4 ? Math.min(full, roomFor(q.x, q.y, q.sx, q.sy, innerWidth, innerHeight, hand === HANDS.touch ? Math.min(22, innerHeight * 0.03) : 8)) : full;
+  }
 
   startPull(x, y, hand) { this.pull = { x, y, hand, dx: 0, dy: 0, sx: 0, sy: 0, held: 0, notch: 0 }; }
   /** Called every frame while a finger is down: smooths the drag, then adds the swing. */
   hold(dt) {
-    const q = this.pull, k = 1 - Math.exp(-dt * q.hand.smooth);
+    const q = this.pull, k = 1 - Math.exp(-dt * q.hand.smooth * Math.max(0.55, Math.min(1, this.reach / 190)));   // short pulls need a steadier hand
     q.sx += (q.dx - q.sx) * k; q.sy += (q.dy - q.sy) * k;
     const l = Math.hypot(q.sx, q.sy), base = pullPower(l, this.reach);
     if (!base) { this.power = 0; q.held = 0; return; }
@@ -453,17 +503,38 @@ export class Match {
   /** Where the disc is along its line, 0 (left) to 1 (right). */
   get along() { return 0.5 - norm(Math.atan2(this.pos.y, this.pos.x) - this.place.center * Math.PI / 180) / (this.place.half * Math.PI / 90); }
 
+  /** Zoom buttons and keys. Zooming in heads towards your disc; 0 goes back to the whole board. */
+  zoomBy(k) {
+    const v = this.view;
+    if (this.pull) return;
+    if (!k) v.look(1, 0, 0);
+    else { const [x, y] = this.pos ? v.toScreen(this.pos.x * 0.6, this.pos.y * 0.6) : [v.w / 2, v.h / 2]; v.zoomAt(k, x, y); }
+    this.ui.zoomed(this);
+  }
+
   bind() {
     const cv = this.view.cv, ac = new AbortController(), o = { signal: ac.signal };
     this.unbind = () => ac.abort();
     let mode = null, prev = 0, pid = null;
     const at = e => { const b = cv.getBoundingClientRect(); return this.view.toBoard(e.clientX - b.left, e.clientY - b.top); };
     const screenAngle = e => { const b = cv.getBoundingClientRect(); return Math.atan2(e.clientY - b.top - this.view.cy, e.clientX - b.left - this.view.cx); };
+    // Two fingers zoom and move the board. They always cancel a pull, so pinching can never take a shot.
+    const fingers = new Map();
+    let pinch = null;
+    const here = e => { const b = cv.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
+    const spread = () => { const [a, b] = [...fingers.values()]; return { x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2, d: Math.max(20, Math.hypot(a[0] - b[0], a[1] - b[1])) }; };
+    const shift = (dx, dy) => this.view.look(this.view.zoom, this.view.panX + dx, this.view.panY + dy);
     cv.addEventListener('pointerdown', e => {
       wake();
-      if (pid !== null) return;
+      fingers.set(e.pointerId, here(e)); cv.setPointerCapture(e.pointerId);
+      if (fingers.size === 2) {
+        if (this.pull) this.letGo(false);
+        this.spinDrag = false; pid = null; mode = null; pinch = spread(); return;
+      }
+      if (pid !== null || pinch) return;
       const p = at(e), near = this.pos && Math.hypot(p.x - this.pos.x, p.y - this.pos.y) < 2.2;
-      if (this.g.spins && Math.hypot(p.x, p.y) > 13.2 && !this.sim && !near) { mode = 'spin'; prev = screenAngle(e); this.spinDrag = true; }
+      if (e.button === 2 || e.button === 1 || (!this.canAct && this.view.zoom > 1)) { mode = 'move'; prev = here(e); }
+      else if (this.g.spins && Math.hypot(p.x, p.y) > 13.2 && !this.sim && !near) { mode = 'spin'; prev = screenAngle(e); this.spinDrag = true; }
       else {
         if (!this.canAct) return;
         if (this.place.type === 'pick') {
@@ -472,14 +543,24 @@ export class Match {
         }
         mode = 'pull'; this.startPull(e.clientX, e.clientY, e.pointerType === 'mouse' ? HANDS.mouse : HANDS.touch);
       }
-      pid = e.pointerId; cv.setPointerCapture(pid);
+      pid = e.pointerId;
     }, o);
     cv.addEventListener('pointermove', e => {
+      if (fingers.has(e.pointerId)) fingers.set(e.pointerId, here(e));
+      if (pinch && fingers.size === 2) {
+        const n = spread(); shift(n.x - pinch.x, n.y - pinch.y); this.view.zoomAt(n.d / pinch.d, n.x, n.y); pinch = n; this.ui.zoomed(this); return;
+      }
       if (e.pointerId !== pid) return;
-      if (mode === 'spin') { const a = screenAngle(e); this.view.rot += norm(a - prev); this.rotTo = this.view.rot; prev = a; }
+      if (mode === 'move') { const n = here(e); shift(n[0] - prev[0], n[1] - prev[1]); prev = n; }
+      else if (mode === 'spin') { const a = screenAngle(e); this.view.rot += norm(a - prev); this.rotTo = this.view.rot; prev = a; }
       else if (this.pull) { this.pull.dx = e.clientX - this.pull.x; this.pull.dy = e.clientY - this.pull.y; }
     }, o);
+    const lift = e => { fingers.delete(e.pointerId); if (!fingers.size) pinch = null; };
+    cv.addEventListener('contextmenu', e => e.preventDefault(), o);
+    // Mouse wheel, or a pinch on a trackpad.
+    cv.addEventListener('wheel', e => { e.preventDefault(); if (!this.pull) { this.view.zoomAt(Math.exp(-Math.max(-60, Math.min(60, e.deltaY)) * (e.ctrlKey ? 0.012 : 0.004)), ...here(e)); this.ui.zoomed(this); } }, { ...o, passive: false });
     const end = e => {
+      lift(e);
       if (e.pointerId !== pid) return;
       const was = mode;
       pid = null; mode = null; this.spinDrag = false;
@@ -497,6 +578,7 @@ export class Match {
 
     // Keyboard: arrows turn and pull, Enter lets go, Escape cancels, A and D slide the disc.
     addEventListener('keydown', e => {
+      if (!document.querySelector('dialog[open]') && !e.ctrlKey && !e.metaKey && ['+', '=', '-', '0'].includes(e.key)) return this.zoomBy(e.key === '0' ? 0 : e.key === '-' ? 1 / 1.4 : 1.4);
       if (!this.canAct || pid !== null || document.querySelector('dialog[open]')) return;
       const turn = { ArrowLeft: 1, ArrowRight: -1 }[e.key], draw = { ArrowDown: 1, ArrowUp: -1 }[e.key], move = { a: -1, d: 1 }[e.key];
       if (move) { this.slide(move * 1.5); return; }

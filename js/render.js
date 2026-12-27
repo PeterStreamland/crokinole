@@ -6,6 +6,7 @@ import { edgeAt } from './games/knockout.js';
 import { polar } from './games/common.js';
 import { drawFace } from './skins.js';
 import { pixelate } from './pixel.js';
+import { BOX, deathById } from './silly.js';
 
 const TAU = Math.PI * 2;
 export const FACE = {
@@ -136,14 +137,32 @@ export function faceOf(d, skins, striker) {
   return [...FACE[d.k], null, d.k];
 }
 
+const reels = new Map();
+/** One frame of a death sequence as pixel art. r is the disc radius in page pixels, t runs 0 to 1. */
+export function deathFrame(who, kind, r, t) {
+  const D = deathById(kind), n = Math.round(D.secs * 12), f = Math.min(n - 1, Math.floor(t * n)), R = Math.round(r * 2) / 2, id = `${D.id}:${who.id}:${who.wear}:${R}:${f}`;
+  if (!reels.has(id)) {
+    if (reels.size > 700) reels.clear();
+    const tok = (c, x, y, { rot = 0, sx = 1, sy = sx, mood = 'calm', bald = false } = {}) => {
+      if (Math.abs(sx) < 0.04 || Math.abs(sy) < 0.04) return;
+      c.save(); c.translate(x, y); c.rotate(rot); c.scale(sx, sy);
+      drawDisc(c, 1, who.base, who.edge, who.paint); drawFace(c, 0.92, who, { mood, bald, ly: 0.5 });
+      c.restore();
+    };
+    reels.set(id, pixelate(Math.ceil(BOX.w * R), Math.ceil(BOX.h * R), c => { c.scale(R, R); c.translate(BOX.x, BOX.y); D.play(c, (f + 0.5) / n, (x, y, o) => tok(c, x, y, o)); }, { over: 3, levels: 12, dither: 0.3 }));
+  }
+  return reels.get(id);
+}
+
 export class Renderer {
   constructor(cv) {
     this.cv = cv; this.c = cv.getContext('2d');
-    this.rot = 0; this.sprites = new Map(); this.fx = []; this.falls = []; this.pops = []; this.shake = 0; this.now = 0;
+    this.rot = 0; this.sprites = new Map(); this.fx = []; this.falls = []; this.pops = []; this.deaths = []; this.chats = []; this.shake = 0; this.now = 0;
+    this.zoom = 1; this.panX = this.panY = 0;
     this.calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   }
 
-  setGame(g, skin) { this.g = g; this.skin = skin; this.fx = []; this.falls = []; this.pops = []; this.fit(); }
+  setGame(g, skin) { this.g = g; this.skin = skin; this.fx = []; this.falls = []; this.pops = []; this.deaths = []; this.chats = []; this.zoom = 1; this.fit(); }
 
   fit() {
     const box = this.cv.getBoundingClientRect();
@@ -151,13 +170,26 @@ export class Renderer {
     this.dpr = Math.min(3, devicePixelRatio || 1);
     this.w = box.width; this.h = box.height;
     this.cv.width = Math.round(box.width * this.dpr); this.cv.height = Math.round(box.height * this.dpr);
-    this.scale = Math.min(box.width, box.height) / 2 / this.g.viewR;
-    this.cx = box.width / 2; this.cy = box.height / 2;
-    const size = this.scale * this.g.viewR * 2 * this.dpr;
+    this.base = Math.min(box.width, box.height) / 2 / this.g.viewR;
+    this.look(this.zoom, this.panX, this.panY);
+    const size = this.base * this.g.viewR * 2 * this.dpr;
     const n = Math.max(40, Math.round(size / this.dpr / 1.5)), big = paintBoard(this.g, this.skin, n * 3);
     this.board = pixelate(n, n, c => c.drawImage(big, 0, 0, n, n), { over: 3, levels: 12, dither: 0.7, outline: '#140a20' });
     this.light = paintLight(this.g, size);
     this.sprites.clear();
+  }
+
+  /** Zoom (1 to 2.6) and how far the middle of the board sits from the middle of the canvas. */
+  look(zoom, panX, panY) {
+    this.zoom = Math.max(1, Math.min(2.6, zoom)); this.scale = this.base * this.zoom;
+    const S = this.g.viewR * this.scale, hold = (v, half) => { const m = Math.max(0, S - half); return Math.max(-m, Math.min(m, v)); };
+    this.panX = hold(panX, this.w / 2); this.panY = hold(panY, this.h / 2);
+    this.cx = this.w / 2 + this.panX; this.cy = this.h / 2 + this.panY;
+  }
+  /** Zooms by k, keeping whatever is under the canvas point x,y where it is. */
+  zoomAt(k, x, y) {
+    const z = Math.max(1, Math.min(2.6, this.zoom * k)), q = z / this.zoom;
+    this.look(z, x + (this.cx - x) * q - this.w / 2, y + (this.cy - y) * q - this.h / 2);
   }
 
   toScreen(x, y) {
@@ -173,7 +205,7 @@ export class Renderer {
     const [base, edge, paint, key] = faceOf(d, skins, striker);
     const id = `${key}:${d.r}`;
     if (!this.sprites.has(id)) {
-      const r = d.r * this.scale, n = Math.ceil(r * 2) + 2;
+      const r = d.r * this.base, n = Math.ceil(r * 2) + 2;
       this.sprites.set(id, pixelate(n, n, c => { c.translate(n / 2, n / 2); drawDisc(c, r, base, edge, paint); }, { levels: 14, dither: 0.4 }));
     }
     return this.sprites.get(id);
@@ -188,7 +220,62 @@ export class Renderer {
     }
   }
   pop(x, y, text, colour) { this.pops.push({ x, y, text, colour, t: 0 }); }
-  fall(d, x, y, kind) { this.falls.push({ d: { ...d }, x0: d.x, y0: d.y, x, y, kind, t: 0 }); }
+  /** Puts words in a disc's mouth. Two bubbles at most; a new one from the same disc replaces the old. */
+  chat(id, text) {
+    this.chats = this.chats.filter(q => q.id !== id).slice(-1);
+    this.chats.push({ id, text, t: 0, life: 1.5 + text.length * 0.045 });
+  }
+  /** Bubbles follow their disc, die with it, and vanish while somebody is pulling back. */
+  drawChats(all, scene, dt) {
+    const c = this.c, taken = [];
+    if (scene.pull) this.chats = [];
+    this.chats = this.chats.filter(q => (q.t += dt) < q.life && all.some(d => d.id === q.id));
+    c.save(); c.font = '20px "Jersey 10", sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    for (const q of this.chats) {
+      if (!q.rows) {
+        q.rows = ['']; const max = Math.min(168, this.w * 0.46);
+        for (const word of q.text.split(' ')) { const n = q.rows.length - 1, more = q.rows[n] ? `${q.rows[n]} ${word}` : word; if (c.measureText(more).width > max && q.rows[n]) q.rows.push(word); else q.rows[n] = more; }
+        q.w = Math.ceil(Math.max(...q.rows.map(r => c.measureText(r).width))) + 16; q.h = q.rows.length * 18 + 10;
+      }
+      const d = all.find(o => o.id === q.id), [x, y] = this.toScreen(d.x, d.y), r = d.r * this.scale + 9, mine = scene.ghost?.id === q.id || scene.selected === q.id;
+      if (x < 0 || y < 0 || x > this.w || y > this.h) continue;
+      const g = !mine && scene.focus && !this.simming(scene) ? this.toScreen(scene.focus.x, scene.focus.y) : null;
+      const inX = v => Math.max(3, Math.min(this.w - q.w - 3, v)), inY = v => Math.max(3, Math.min(this.h - q.h - 3, v));
+      const spots = [[inX(x - q.w / 2), y - r - q.h], [inX(x - q.w / 2), y + r], [x + r, inY(y - q.h / 2)], [x - r - q.w, inY(y - q.h / 2)]];
+      const fits = ([a, b]) => a >= 2 && b >= 2 && a + q.w <= this.w - 2 && b + q.h <= this.h - 2 && !(g && g[0] > a - 22 && g[0] < a + q.w + 22 && g[1] > b - 22 && g[1] < b + q.h + 22) && !taken.some(([m, n, w, h]) => a < m + w && m < a + q.w && b < n + h && n < b + q.h);
+      if (q.at === undefined || !fits(spots[q.at])) q.at = (mine ? [2, 3, 1, 0] : [0, 1, 2, 3]).find(i => fits(spots[i]));
+      if (q.at === undefined) continue;   // no room: better to miss a joke than cover the shot
+      const [a, b] = spots[q.at].map(Math.round), tail = [[x, b + q.h, 0, 1], [x, b, 0, -1], [a, y, -1, 0], [a + q.w, y, 1, 0]][q.at];
+      taken.push([a, b, q.w, q.h]);
+      c.fillStyle = '#1a0b2c'; c.fillRect(a - 3, b, q.w + 6, q.h); c.fillRect(a, b - 3, q.w, q.h + 6);
+      c.fillStyle = '#fff6dc'; c.fillRect(a, b, q.w, q.h);
+      const tx = Math.round(tail[2] ? tail[0] : Math.max(a + 8, Math.min(a + q.w - 8, tail[0]))), ty = Math.round(tail[3] ? tail[1] : Math.max(b + 8, Math.min(b + q.h - 8, tail[1])));
+      for (const [i, col] of [[8, '#1a0b2c'], [5, '#fff6dc']]) { c.fillStyle = col; c.beginPath(); c.moveTo(tx - i * tail[3] - tail[2] * 1, ty - i * tail[2] - tail[3] * 1); c.lineTo(tx + tail[2] * (i + 1), ty + tail[3] * (i + 1)); c.lineTo(tx + i * tail[3] - tail[2] * 1, ty + i * tail[2] - tail[3] * 1); c.fill(); }
+      c.fillStyle = '#1a0b2c'; q.rows.forEach((row, i) => c.fillText(row, a + q.w / 2, b + 14 + i * 18));
+    }
+    c.restore();
+  }
+  simming(scene) { return scene.shooter !== undefined; }
+
+  /** who: whose disc it was, if it should go out in style once it has landed. */
+  fall(d, x, y, kind, who) { this.falls.push({ d: { ...d }, x0: d.x, y0: d.y, x, y, kind, who, t: 0 }); }
+
+  /** Starts a death scene, unless there is already a crowd or one is playing on that spot. */
+  die(who, x, y, r) {
+    if (this.calm || !who.die || this.deaths.length > 2 || this.deaths.some(d => Math.hypot(d.x - x, d.y - y) < 4)) return;
+    this.deaths.push({ who, x, y, r, t: 0, cue: 0 });
+  }
+  /** Drawn underneath the discs in play, so the next shot can be lined up while this goes on. */
+  drawDeath(d, dt) {
+    const D = deathById(d.who.die), r = Math.max(13, d.r * this.base * 1.35), z = this.zoom;
+    d.t += dt / D.secs;
+    while (D.sounds[d.cue]?.[0] <= d.t) this.sfx?.(D.sounds[d.cue++][1]);
+    if (d.t >= 1) return;
+    const s = deathFrame(d.who, D.id, r, d.t), [x, y] = this.toScreen(d.x, d.y), q = v => Math.round(v * this.dpr) / this.dpr;
+    const w = s.width * z, h = s.height * z, off = x < -40 || y < -40 || x > this.w + 40 || y > this.h + 40;
+    if (off) return;   // zoomed in somewhere else
+    this.c.drawImage(s, q(Math.max(0, Math.min(this.w - w, x - BOX.x * r * z))), q(Math.max(0, Math.min(this.h - h, y - BOX.y * r * z))), w, h);
+  }
 
   draw(scene, dt) {
     const { c, dpr, scale } = this, { state, discs, skins, striker } = scene;
@@ -209,7 +296,10 @@ export class Renderer {
     c.restore();
 
     for (const f of this.falls) this.drawFall(f, skins, striker, dt);
+    for (const f of this.falls) if (f.t >= 1 && f.who) this.die(f.who, f.x, f.y, f.d.r);
     this.falls = this.falls.filter(f => f.t < 1);
+    for (const d of this.deaths) this.drawDeath(d, dt);
+    this.deaths = this.deaths.filter(d => d.t < 1);
 
     // Board-space overlays that sit below the discs.
     c.save(); c.translate(this.cx, this.cy); c.rotate(this.rot); c.scale(scale, scale);
@@ -242,6 +332,7 @@ export class Renderer {
     }
     c.globalAlpha = 1;
     this.fx = this.fx.filter(p => p.t < p.life);
+    this.drawChats(all, scene, dt);
     for (const p of this.pops) {
       p.t += dt;
       const [x, y] = this.toScreen(p.x, p.y), s = Math.min(1, p.t * 7) * (1 + 0.25 * Math.max(0, 1 - p.t * 5));
@@ -257,7 +348,7 @@ export class Renderer {
   }
 
   drawAt(d, skins, striker, k = 1) {
-    const [x, y] = this.toScreen(d.x, d.y), sp = this.sprite(d, skins, striker), w = sp.width * k, q = v => Math.round(v * this.dpr) / this.dpr;
+    const [x, y] = this.toScreen(d.x, d.y), sp = this.sprite(d, skins, striker), w = sp.width * k * this.zoom, q = v => Math.round(v * this.dpr) / this.dpr;
     this.c.drawImage(sp, q(x - w / 2), q(y - w / 2), w, w);
   }
 
@@ -287,13 +378,14 @@ export class Renderer {
 
   /** Faces are drawn once per expression and direction, then stamped. */
   face(d, who, turn, mood, blink, x, y) {
-    const id = `face:${who?.id}:${d.r}:${turn}:${mood}:${blink}`, r = d.r * this.scale;
+    const id = `face:${who?.id}:${who?.wear}:${d.r}:${turn}:${mood}:${blink}`, r = d.r * this.base;
     if (!this.sprites.has(id)) {
-      const n = Math.ceil(r * 2.3) + 2, a = turn * TAU / 8;
+      const n = Math.ceil(r * (who?.wear && who.wear !== 'none' ? 4.2 : 2.3)) + 2, a = turn * TAU / 8;
       this.sprites.set(id, pixelate(n, n, c => { c.translate(n / 2, n / 2); drawFace(c, r * 0.92, who, { lx: Math.cos(a), ly: Math.sin(a), mood, blink }); }, { levels: 14, dither: 0.3 }));
     }
     const s = this.sprites.get(id), q = v => Math.round(v * this.dpr) / this.dpr;
-    this.c.drawImage(s, q(x - s.width / 2), q(y - r * 0.03 - s.width / 2), s.width, s.width);
+    const w = s.width * this.zoom;
+    this.c.drawImage(s, q(x - w / 2), q(y - r * 0.03 * this.zoom - w / 2), w, w);
   }
 
   drawFall(f, skins, striker, dt) {

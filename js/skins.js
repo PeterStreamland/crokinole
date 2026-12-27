@@ -1,5 +1,7 @@
 // The disc characters, board styles, and what it takes to unlock each one.
 
+import { disguiseById } from './silly.js';
+
 const TAU = Math.PI * 2;
 const dot = (c, x, y, r, s) => { c.fillStyle = s; c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill(); };
 const poly = (c, r, pts, s) => { c.fillStyle = s; c.beginPath(); pts.forEach(([x, y]) => c.lineTo(x * r, y * r)); c.fill(); };
@@ -10,10 +12,15 @@ const text = (c, r, t, y, size, s) => { c.fillStyle = s; c.font = `${r * size}px
  * group is the colour family, used to stop two players looking alike.
  */
 export const DISCS = [
-  { id: 'ryan', name: 'Sticky Ryan', bio: 'Lives in the bush by the car park. Don’t shake his hand.', group: 'sludge', base: '#b3a63a', edge: '#5a5010', eyes: 'squint', mouth: 'leer',
-    paint: (c, r) => { for (const [x, y] of [[-0.6, 0.12], [-0.46, 0.3], [0.6, 0.16], [0.48, 0.32], [-0.62, 0.36], [0.64, 0.38]]) dot(c, x * r, y * r, r * 0.045, '#5a5010'); },
+  { id: 'ryan', name: 'Sticky Ryan', bio: 'Currently helping police with their enquiries into certain offences. Says it’s a mix-up. Won’t say what with.', group: 'sludge', base: '#b3a63a', edge: '#5a5010', eyes: 'squint', mouth: 'leer',
+    paint: (c, r) => { for (const [x, y] of [[-0.6, 0.12], [-0.46, 0.3], [0.6, 0.16], [0.48, 0.32], [-0.62, 0.36], [0.64, 0.38]]) dot(c, x * r, y * r, r * 0.045, '#5a5010');
+      // Slicked down with something. Probably not gel.
+      c.fillStyle = '#2c1d18'; c.beginPath(); c.moveTo(-0.92 * r, -0.36 * r); c.quadraticCurveTo(-0.7 * r, -1.02 * r, 0, -0.98 * r); c.quadraticCurveTo(0.7 * r, -1.02 * r, 0.92 * r, -0.36 * r); c.quadraticCurveTo(0.5 * r, -0.72 * r, -0.1 * r, -0.6 * r); c.quadraticCurveTo(-0.6 * r, -0.6 * r, -0.92 * r, -0.36 * r); c.fill();
+      c.strokeStyle = '#8f7a68'; c.lineWidth = r * 0.06; c.beginPath(); c.moveTo(-0.5 * r, -0.72 * r); c.quadraticCurveTo(0, -0.92 * r, 0.42 * r, -0.76 * r); c.stroke(); },
     over: (c, r) => {
       c.strokeStyle = '#1b1a20'; c.lineWidth = r * 0.09; c.lineCap = 'round';
+      c.beginPath(); c.moveTo(-0.3 * r, 0.2 * r); c.lineTo(-0.05 * r, 0.13 * r); c.moveTo(0.05 * r, 0.12 * r); c.lineTo(0.36 * r, 0.1 * r); c.stroke();
+      dot(c, 0.72 * r, -0.32 * r, r * 0.09, '#bfe6ff'); dot(c, -0.76 * r, -0.12 * r, r * 0.07, '#bfe6ff');
       c.beginPath(); c.moveTo(-0.9 * r, 0.16 * r); c.quadraticCurveTo(-0.62 * r, 0.62 * r, -0.36 * r, 0.7 * r); c.moveTo(0.9 * r, 0.16 * r); c.quadraticCurveTo(0.62 * r, 0.62 * r, 0.36 * r, 0.7 * r); c.stroke();
       c.fillStyle = '#26242c'; c.beginPath(); c.roundRect(-0.42 * r, 0.52 * r, 0.84 * r, 0.44 * r, r * 0.08); c.roundRect(-0.16 * r, 0.43 * r, 0.32 * r, 0.14 * r, r * 0.04); c.fill();
       dot(c, 0, 0.75 * r, 0.2 * r, '#8b8f9c'); dot(c, 0, 0.75 * r, 0.14 * r, '#0c1a38'); dot(c, -0.04 * r, 0.7 * r, 0.045 * r, '#cfe6ff'); dot(c, 0.31 * r, 0.62 * r, 0.05 * r, '#ff4a3d');
@@ -76,11 +83,12 @@ const PLAIN = { mouth: 'flat' };
 
 /**
  * Draws a face on a disc of radius r. lx,ly (-1..1) is where it is looking.
- * mood: 'calm' | 'scared' | 'happy'.
+ * mood: 'calm' | 'scared' | 'happy' | 'dead'. who.wear puts a disguise on top, unless look.bald is set.
  */
 export function drawFace(c, r, who = PLAIN, look = {}) {
   features(c, r, who, look);
   who.over?.(c, r);
+  if (who.wear && !look.bald) { c.save(); c.scale(r, r); disguiseById(who.wear).wear(c); c.restore(); }
 }
 function features(c, r, who, { lx = 0, ly = 0, mood = 'calm', blink = false } = {}) {
   const ink = '#14121c', scared = mood === 'scared';
@@ -89,6 +97,10 @@ function features(c, r, who, { lx = 0, ly = 0, mood = 'calm', blink = false } = 
   const eyes = who.eyes ?? 'two';
   const y = -0.12;
 
+  if (mood === 'dead') {
+    for (const x of [-0.34, 0.34]) { stroke(0.14, [[x - 0.2, y - 0.2], [x + 0.2, y + 0.2]]); stroke(0.14, [[x + 0.2, y - 0.2], [x - 0.2, y + 0.2]]); }
+    stroke(0.11, [[-0.3, 0.42], [0.3, 0.42]]); c.fillStyle = '#ff6f8a'; c.beginPath(); c.ellipse(0.14 * r, 0.58 * r, 0.14 * r, 0.2 * r, 0, 0, TAU); c.fill(); return;
+  }
   const size = 0.3 * (scared ? 1.2 : 1);
   for (const x of [-0.33, 0.33]) {
     if (blink) { stroke(0.1, [[x - size * 0.8, y], [x + size * 0.8, y]]); continue; }

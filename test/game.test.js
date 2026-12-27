@@ -6,6 +6,8 @@ import { ringValue } from '../js/games/crokinole.js';
 import { thinkNow } from '../js/ai.js';
 import { DISCS, BOARDS, pair, discById } from '../js/skins.js';
 import { VOICES, voice } from '../js/lines.js';
+import { DISGUISES, DEATHS, dress } from '../js/silly.js';
+import { GOB } from '../js/gob.js';
 
 const crok = gameById('crokinole'), carr = gameById('carrooka'), pool = gameById('pool8'), ko = gameById('knockout'), curl = gameById('curl');
 const disc = (id, x, y, o, k = 'd') => ({ id, x, y, r: 0.75, m: 1, o, k });
@@ -133,20 +135,35 @@ test('every character has a full script and nobody clashes', () => {
   for (const d of DISCS) {
     const v = voice(d);
     for (const k of ['intro', 'great', 'bad', 'hurt', 'taunt']) assert.ok(v[k].length >= 2, `${d.id} ${k}`);
-    for (const k of ['chosen', 'dither', 'miss20', 'peg', 'own', 'carnage', 'behind', 'ahead', 'last', 'choke', 'streak', 'welly']) assert.ok(v[k].length >= 2, `${d.id} ${k}`);
+    for (const k of ['chosen', 'dither', 'miss20', 'peg', 'own', 'carnage', 'behind', 'ahead', 'last', 'choke', 'streak', 'welly', 'dying']) assert.ok(v[k].length >= 2, `${d.id} ${k}`);
     for (const o of DISCS) assert.ok(v.vs[o.id], `${d.id} has nothing to say to ${o.id}`);
     assert.ok(v.win && v.lose);
     if (d.ref) assert.ok(v.fouls.length);
     if (d.doubts) for (const k of [20, 15, 10, 5, 'other']) assert.ok(v.doubt[k].length);
     if (d.accuses) assert.ok(v.accuse.length);
   }
+  for (const d of DISCS) assert.ok(GOB.digs[d.id]?.length > 1, `discs have nothing rude to say about ${d.id}`);
+  for (const d of DISGUISES.slice(1)) assert.ok(GOB.wear[d.id]?.length, d.id);
+  for (const [k, v] of Object.entries(GOB)) if (Array.isArray(v)) { assert.equal(new Set(v.map(String)).size, v.length, k); for (const l of v.flat()) assert.ok(l.length < 62, `too long for a bubble: ${l}`); }
   for (const a of DISCS) for (const b of DISCS) { const [x, y] = pair(a.id, b.id); assert.notEqual(x.base, y.base); assert.notEqual(x.group, y.group); assert.ok(voice(y)); }
   assert.equal(discById('nobody').id, DISCS[0].id);
-  assert.equal(new Set(BOARDS.map(b => b.id)).size, BOARDS.length);
+  const ids = [...DISCS, ...BOARDS, ...DISGUISES, ...DEATHS].map(b => b.id);
+  assert.equal(new Set(ids).size, ids.length, 'unlocks are tracked by id, so ids must be unique');
+  const known = /^(wins|losses|twenties|played|modes|winHard|winOnline|ditched|died|win_(\w+))$/;
+  for (const i of [...BOARDS, ...DISGUISES, ...DEATHS]) if (i.need) { const m = known.exec(i.need.stat); assert.ok(m, i.need.stat); if (m[2]) assert.ok(GAMES.some(g => g.id === m[2]), i.need.stat); }
+  assert.ok(!DISGUISES[0].need && !DEATHS[0].need);
+  const [p, r] = dress(pair('ryan', 'ryan'), [{ wear: 'cone', die: 'nonsense' }]);
+  assert.deepEqual([p.wear, p.die, r.wear, r.die], ['cone', DEATHS[0].id, 'none', DEATHS[0].id]);
+  for (const d of DEATHS) assert.ok(d.sounds.every(([t], i, a) => t < 1 && (!i || t >= a[i - 1][0])), d.id);
 });
 
 test('pulling back: gentle at first, full at the end, with a swing you can learn', async () => {
-  const { pullPower, pullLength, sway, HANDS, BEAT, DEAD, REACH } = await import('../js/aim.js');
+  const { pullPower, pullLength, sway, roomFor, HANDS, BEAT, DEAD, REACH } = await import('../js/aim.js');
+  assert.equal(roomFor(500, 640, 0, 1, 1280, 720, 10), 70);
+  for (const [x, y, dx, dy] of [[900, 640, 0.3, 1], [900, 640, -1, 0.2], [20, 300, -1, -1], [900, 100, 0, -1]]) {
+    const r = roomFor(x, y, dx, dy, 1280, 720, 10), l = Math.hypot(dx, dy), ex = x + dx / l * r, ey = y + dy / l * r;
+    assert.ok(r === 48 || (ex >= 9.9 && ey >= 9.9 && ex <= 1270.1 && ey <= 710.1), 'full power is reached inside the window'); assert.equal(pullPower(r, r), 1);
+  }
   assert.equal(pullPower(DEAD), 0); assert.equal(pullPower(REACH), 1); assert.equal(pullPower(REACH * 3), 1);
   for (const p of [0.1, 0.4, 0.9]) assert.ok(Math.abs(pullPower(pullLength(p)) - p) < 1e-9);
   const worst = (p, from, to) => { let m = 0; for (let t = from; t < to; t += 0.01) m = Math.max(m, Math.abs(sway(p, t).a)); return m * 180 / Math.PI; };

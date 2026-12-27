@@ -1,6 +1,6 @@
 // The harbour behind every screen, and whoever is standing in it.
 import { pixelate } from './pixel.js';
-import { sprite, W, H } from './cast.js';
+import { sprite, W, PAD } from './cast.js';
 
 const TAU = Math.PI * 2;
 const rng = seed => () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
@@ -104,7 +104,7 @@ export class Scene {
     this.actors.forEach((a, i) => {
       c.fillStyle = 'rgba(14,6,30,.5)'; c.fillRect(a.X + 32, a.Y + FEET - 2, 58, 3); c.fillRect(a.X + 38, a.Y + FEET + 1, 46, 1);
       const hop = frames[i] === 'win1' && !this.calm ? 3 : 0;
-      c.drawImage(sprite(a.id, frames[i], a.flip, a.look), a.X, a.Y - hop);
+      c.drawImage(sprite(a.id, frames[i], a.flip, a.look, a.wear), a.X, a.Y - PAD - hop);
     });
   }
 }
@@ -112,7 +112,7 @@ export class Scene {
 /** Head and shoulders, for the roster buttons. */
 export function bust(cv, id) {
   const s = sprite(id), w = 66, h = 60, x = { ryan: 38, karl: 29, aaron: 29, maureen: 27, lauren: 31, chav: 30 }[id], y = { ryan: 3, karl: 9, aaron: 4, maureen: 16, lauren: 12, chav: 14 }[id];
-  cv.width = w; cv.height = h; cv.getContext('2d').drawImage(s, -x, -y);
+  cv.width = w; cv.height = h; cv.getContext('2d').drawImage(s, -x, -y - PAD);
 }
 
 /** The logo, in chunky painted lettering on a curve. */

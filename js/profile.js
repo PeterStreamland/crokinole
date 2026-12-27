@@ -1,12 +1,13 @@
 // Player profile, stats and unlocks. Stored on this phone only.
 import { DISCS, BOARDS } from './skins.js';
+import { DISGUISES, DEATHS } from './silly.js';
 
 const KEY = 'crokinole-club';
 const NAMES = ['Ace', 'Flick', 'Maple', 'Biscuit', 'Hopper', 'Peg', 'Dash', 'Moose'];
 
 const fresh = () => ({
-  name: NAMES[Math.floor(Math.random() * NAMES.length)], disc: 'ryan', board: 'maple',
-  sound: true, buzz: true, faces: true, guide: 'normal', game: 'crokinole', level: 'medium', stats: {}, seen: [],
+  name: NAMES[Math.floor(Math.random() * NAMES.length)], disc: 'ryan', board: 'maple', wear: 'none', die: 'keel', wear2: 'none', die2: 'drama',
+  sound: true, buzz: true, faces: true, gob: true, guide: 'normal', game: 'crokinole', level: 'medium', stats: {}, seen: [],
 });
 
 export const profile = (() => {
@@ -29,7 +30,8 @@ export function bump(k, n = 1) { profile.stats[k] = (profile.stats[k] ?? 0) + n;
 
 /** Items earned since the last call, so the result screen can show them once. */
 export function newUnlocks() {
-  const got = [...DISCS, ...BOARDS].filter(i => i.need && unlocked(i) && !profile.seen.includes(i.id));
+  const kinds = [['character', DISCS], ['board', BOARDS], ['disguise', DISGUISES], ['death', DEATHS]];
+  const got = kinds.flatMap(([kind, all]) => all.filter(i => i.need && unlocked(i) && !profile.seen.includes(i.id)).map(i => ({ kind, id: i.id, name: i.name })));
   profile.seen.push(...got.map(i => i.id));
   save();
   return got;

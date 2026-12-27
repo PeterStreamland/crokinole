@@ -152,7 +152,7 @@ export class Sim {
       if (this.shooter === a && this.first === null) this.first = b.id;
       if (this.shooter === b && this.first === null) this.first = a.id;
       this.struck.add(a.id); this.struck.add(b.id);
-      this.emit('hit', -vn, a.x + nx * a.r, a.y + ny * a.r);
+      this.emit('hit', -vn, a.x + nx * a.r, a.y + ny * a.r, [a, b]);
     }
     a.x += a.vx * t; a.y += a.vy * t;
     b.x += b.vx * t; b.y += b.vy * t;

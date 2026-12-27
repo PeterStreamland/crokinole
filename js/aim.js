@@ -18,6 +18,15 @@ export function pullPower(px, reach = REACH) {
   const f = Math.max(0, Math.min(1, (px - DEAD) / (reach - DEAD)));
   return f ** 1.5;
 }
+/**
+ * How far a pull starting at x,y can go in direction dx,dy before it runs out of window. Full power has to fit
+ * inside that, or it could never be reached from a disc near the edge of the screen.
+ */
+export function roomFor(x, y, dx, dy, w, h, edge = 10) {
+  const l = Math.hypot(dx, dy) || 1, ux = dx / l, uy = dy / l;
+  const along = (u, at, size) => (Math.abs(u) < 0.01 ? Infinity : (u > 0 ? size - edge - at : at - edge) / Math.abs(u));
+  return Math.max(48, Math.min(along(ux, x, w), along(uy, y, h)));
+}
 export const pullLength = (p, reach = REACH) => DEAD + (reach - DEAD) * p ** (1 / 1.5);
 
 export const BEAT = 1.8;         // seconds for one full swing, always the same
