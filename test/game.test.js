@@ -1,0 +1,145 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { GAMES, gameById } from '../js/games/index.js';
+import { makeShot, setup, polar, speedOf } from '../js/games/common.js';
+import { ringValue } from '../js/games/crokinole.js';
+import { thinkNow } from '../js/ai.js';
+import { DISCS, BOARDS, pair, discById } from '../js/skins.js';
+import { VOICES, voice } from '../js/lines.js';
+
+const crok = gameById('crokinole'), carr = gameById('carrooka'), pool = gameById('pool8'), ko = gameById('knockout'), curl = gameById('curl');
+const disc = (id, x, y, o, k = 'd') => ({ id, x, y, r: 0.75, m: 1, o, k });
+const at = (pos, to) => Math.atan2(to.y - pos.y, to.x - pos.x);
+const shoot = (g, s, pos, to, p, extra) => { const sim = setup(g, s, makeShot(pos, at(pos, to), p, extra)).run(); return { sim, after: g.resolve(s, sim) }; };
+const rng = seed => () => ((seed = (seed * 48271) % 2147483647) / 2147483647);
+const O = { x: 0, y: 0 }, HOME = { x: 0, y: 12 };
+
+test('the same shot always gives exactly the same result', () => {
+  for (const g of GAMES) {
+    const s = g.init({ length: g.length.def }, 0), shot = thinkNow(g, s, 'easy', rng(5));
+    const a = JSON.stringify(g.resolve(s, setup(g, s, shot).run())), b = JSON.stringify(g.resolve(JSON.parse(JSON.stringify(s)), setup(g, s, shot).run()));
+    assert.equal(a, b, g.id);
+  }
+});
+
+test('physics file avoids maths that differs between browsers', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const src = (await readFile(new URL('../js/physics.js', import.meta.url), 'utf8')).replace(/\/\/.*|\/\*[\s\S]*?\*\//g, '');
+  assert.doesNotMatch(src, /Math\.(sin|cos|tan|atan2?|pow|exp|log|hypot|random)/);
+});
+
+test('crokinole: a soft straight shot drops for 20, a hard one flies over', () => {
+  const s = crok.init({ length: 2 }, 0);
+  const soft = shoot(crok, s, HOME, O, 300).after;
+  assert.deepEqual(soft.twenties, [1, 0]);
+  assert.equal(soft.discs.length, 0);
+  assert.equal(shoot(crok, s, HOME, O, 1000).after.twenties[0], 0);
+});
+
+test('crokinole: missing the 15 circle on an empty board removes the disc', () => {
+  const { after } = shoot(crok, crok.init({ length: 2 }, 0), HOME, O, 60);
+  assert.equal(after.discs.length, 0);
+  assert.equal(after.note.kind, 'bad');
+  assert.deepEqual(after.left, [7, 8]);
+});
+
+test('crokinole: you must hit an opposing disc, and your bumped discs come off with the miss', () => {
+  const s = crok.init({ length: 2 }, 0);
+  s.discs = [disc(50, 9, -3, 1), disc(51, 0, 6, 0)]; s.nextId = 60;
+  const miss = shoot(crok, s, HOME, O, 260).after;
+  assert.deepEqual(miss.discs.map(d => d.id), [50]);
+  const hit = shoot(crok, s, polar(12, 47), s.discs[0], 600).after;
+  assert.notEqual(hit.note?.kind, 'bad');
+  assert.ok(hit.discs.some(d => d.id === 51));
+});
+
+test('crokinole: a 20 made on an invalid shot does not count', () => {
+  const s = crok.init({ length: 2 }, 0);
+  s.discs = [disc(50, 9, -3, 1)]; s.nextId = 60;
+  assert.deepEqual(shoot(crok, s, HOME, O, 300).after.twenties, [0, 0]);
+});
+
+test('crokinole: touching a line takes the lower value', () => {
+  assert.equal(ringValue({ x: 3.2, y: 0, r: 0.75 }), 15);
+  assert.equal(ringValue({ x: 3.3, y: 0, r: 0.75 }), 10);
+  assert.equal(ringValue({ x: 7.3, y: 0, r: 0.75 }), 5);
+  assert.equal(ringValue({ x: 11.3, y: 0, r: 0.75 }), 0);
+});
+
+test('carrooka: red then colour, colours respot, fouls give an extra shot', () => {
+  let s = carr.init({ length: 6 }, 0);
+  const black = s.discs.find(d => d.k === 'black');
+  s.discs = [disc(1, 11.2, 0, -1, 'red'), disc(2, -5, 4, -1, 'red'), black, { id: 0, x: 6, y: 0, r: 0.95, m: 1.7, o: -1, k: 'striker' }];
+  let r = shoot(carr, s, { x: 6, y: 0 }, { x: 11, y: 0 }, 250, { id: 0 }).after;
+  assert.equal(r.score[0], 1); assert.equal(r.turn, 0); assert.equal(carr.target(r), 'colour');
+  // Hitting a red when on a colour is a foul.
+  r = shoot(carr, r, carr.striker(r), r.discs.find(d => d.k === 'red'), 400, { id: 0 }).after;
+  assert.equal(r.turn, 1); assert.equal(r.shots, 2); assert.equal(r.score[0], 1);
+  assert.ok(r.discs.some(d => d.k === 'black'));
+});
+
+test('carrooka 8: potting the black early loses the rack', () => {
+  const s = pool.init({ length: 1 }, 0);
+  s.broke = true; s.sets = ['a', 'b'];
+  s.discs = [disc(8, 11.2, 0, -1, '8'), disc(1, -5, 4, -1, 'a'), disc(9, -5, -4, -1, 'b'), { id: 0, x: 6, y: 0, r: 0.95, m: 1.7, o: -1, k: 'striker' }];
+  const { after } = shoot(pool, s, { x: 6, y: 0 }, { x: 11, y: 0 }, 250, { id: 0 });
+  assert.equal(after.phase, 'over'); assert.equal(after.winner, 1);
+});
+
+test('knockout: the board shrinks and the last colour standing wins', () => {
+  const s = ko.init({ length: 1 }, 0);
+  s.discs = [disc(1, 0, 8, 0), disc(7, 0, 11.5, 1)];
+  const { after } = shoot(ko, s, s.discs[0], s.discs[1], 700, { id: 1 });
+  assert.equal(after.winner, 0);
+  const late = ko.init({ length: 1 }, 0); late.turns = 13;
+  late.discs = [disc(1, 0, 2, 0), disc(2, 11, 0, 0), disc(7, 0, -3, 1)];
+  assert.deepEqual(ko.pass(late).discs.map(d => d.id), [1, 7]);
+});
+
+test('curl: only stones closer than the opponent’s best score', () => {
+  const s = curl.init({ length: 2 }, 0);
+  s.discs = [disc(1, 1, 0, 0), disc(2, 0, 3, 0), disc(3, 5, 0, 1), disc(4, 0, 7, 0)];
+  assert.deepEqual(curl.points(s), [2, 0]);
+});
+
+for (const g of GAMES) for (const c of [g.length.choices[0], g.length.choices.at(-1)]) {
+  test(`${g.name} (${c.t}) always reaches a result`, () => {
+    const rnd = rng(g.id.length * 97 + c.v);
+    let s = g.init({ length: c.v }, 1), n = 0;
+    while (s.phase !== 'over' && n++ < 900) {
+      if (s.phase === 'roundEnd') { s = g.nextRound(s); continue; }
+      const sim = setup(g, s, thinkNow(g, s, 'easy', rnd)).run();
+      assert.ok(sim.steps < 480 * 14, 'shot settled');
+      for (const d of sim.live) assert.ok(Number.isFinite(d.x + d.y));
+      s = g.resolve(s, sim); g.hud(s);
+    }
+    assert.equal(s.phase, 'over');
+    assert.ok([-1, 0, 1].includes(s.winner));
+  });
+}
+
+test('running out of time never breaks a game', () => {
+  for (const g of GAMES) {
+    let s = g.init({ length: g.length.choices[0].v }, 0);
+    for (let i = 0; i < 60 && s.phase !== 'over'; i++) s = s.phase === 'roundEnd' ? g.nextRound(s) : g.pass(s);
+    g.hud(s);
+  }
+});
+
+test('gentle slider positions stay gentle', () => { assert.ok(speedOf(300, 140) < 35 && speedOf(1000, 140) === 140); });
+
+test('every character has a full script and nobody clashes', () => {
+  assert.deepEqual(DISCS.map(d => d.id).sort(), Object.keys(VOICES).sort());
+  for (const d of DISCS) {
+    const v = voice(d);
+    for (const k of ['intro', 'great', 'bad', 'hurt', 'taunt']) assert.ok(v[k].length >= 2, `${d.id} ${k}`);
+    assert.equal(v.taunt.length, 3);
+    assert.ok(v.win && v.lose);
+    if (d.ref) assert.ok(v.fouls.length);
+    if (d.doubts) for (const k of [20, 15, 10, 5, 'other']) assert.ok(v.doubt[k].length);
+    if (d.accuses) assert.ok(v.accuse.length);
+  }
+  for (const a of DISCS) for (const b of DISCS) { const [x, y] = pair(a.id, b.id); assert.notEqual(x.base, y.base); assert.notEqual(x.group, y.group); assert.ok(voice(y)); }
+  assert.equal(discById('nobody').id, DISCS[0].id);
+  assert.equal(new Set(BOARDS.map(b => b.id)).size, BOARDS.length);
+});

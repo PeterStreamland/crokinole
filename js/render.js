@@ -1,0 +1,355 @@
+// Canvas drawing for every board. Board space is in inches with y pointing down;
+// `rot` turns the board under a fixed light, so discs keep their highlights when it spins.
+import { RINGS } from './games/crokinole.js';
+import { BOARD, COLOURS } from './games/carrooka.js';
+import { edgeAt } from './games/knockout.js';
+import { polar } from './games/common.js';
+import { drawFace } from './skins.js';
+
+const TAU = Math.PI * 2;
+export const FACE = {
+  red: ['#d8262f', '#7c0d13'], yellow: ['#ffd21f', '#9a7100'], green: ['#0f8f4d', '#04472a'], brown: ['#8a4f25', '#472409'],
+  blue: ['#2a6fe0', '#0d3278'], pink: ['#ff86b6', '#a13a66'], black: ['#26262c', '#000000'], 8: ['#26262c', '#000000'],
+};
+const POOL = ['#f3b714', '#2160cf', '#d8262f', '#6b3fb5', '#f07a1a', '#0f8f4d', '#8c2331'];
+
+function rng(seed) { return () => ((seed = (seed * 16807) % 2147483647) / 2147483647); }
+
+function canvas(size) { const c = document.createElement('canvas'); c.width = c.height = Math.max(2, Math.ceil(size)); return c; }
+
+function grain(c, R, colour, seed, n = 220) {
+  const r = rng(seed);
+  c.save(); c.beginPath(); c.arc(0, 0, R, 0, TAU); c.clip();
+  c.strokeStyle = colour;
+  for (let i = 0; i < n; i++) {
+    const y = (r() * 2 - 1) * R, a = r() * 0.5, f = 0.1 + r() * 0.15, p = r() * 9;
+    c.globalAlpha = 0.04 + r() * 0.12; c.lineWidth = 0.03 + r() * 0.09;
+    c.beginPath();
+    for (let x = -R; x <= R; x += 0.8) c.lineTo(x, y + Math.sin(x * f + p) * a);
+    c.stroke();
+  }
+  c.restore();
+}
+const circle = (c, r, x = 0, y = 0) => { c.beginPath(); c.arc(x, y, r, 0, TAU); };
+const radial = (c, r0, r1, a, b) => { const g = c.createRadialGradient(0, 0, r0, 0, 0, r1); g.addColorStop(0, a); g.addColorStop(1, b); return g; };
+
+/** The rotating layer: everything painted on the wood. */
+function paintBoard(g, skin, size) {
+  const cv = canvas(size), c = cv.getContext('2d'), V = g.viewR;
+  c.translate(size / 2, size / 2); c.scale(size / 2 / V, size / 2 / V);
+
+  c.fillStyle = radial(c, V * 0.9, V, skin.rim[0], skin.rim[1]); circle(c, V - 0.05); c.fill();
+  grain(c, V - 0.05, '#000', 11, 120);
+  for (let i = 0; i < 24; i++) {
+    const p = polar(V - 0.45, i * 15 + 7.5);
+    c.fillStyle = i % 6 === 0 ? '#ffd76a' : 'rgba(255,215,106,.45)'; circle(c, i % 6 === 0 ? 0.17 : 0.1, p.x, p.y); c.fill();
+  }
+
+  if (g.board === 'crokinole') {
+    c.fillStyle = radial(c, 12.6, 13.6, '#000', skin.ditch); circle(c, 13.55); c.fill();
+    c.fillStyle = radial(c, 1, 13, ...skin.wood); circle(c, RINGS.edge); c.fill();
+    grain(c, RINGS.edge, skin.grain, 5);
+    c.strokeStyle = skin.line;
+    if (g.pull) {
+      c.fillStyle = radial(c, 0.5, 7, 'rgba(40,10,90,.85)', 'rgba(40,10,90,0)'); circle(c, 7); c.fill();
+    }
+    if (g.id === 'curl') {
+      for (const [r, f] of [[8, '#2a7fc4'], [5.4, '#f3f6f8'], [2.9, '#d43a3f'], [0.95, '#f3f6f8']]) { c.globalAlpha = 0.86; c.fillStyle = f; circle(c, r); c.fill(); }
+      c.globalAlpha = 1; c.lineWidth = 0.06;
+      c.beginPath(); c.moveTo(-13, 0); c.lineTo(13, 0); c.moveTo(0, -13); c.lineTo(0, 13); c.stroke();
+    } else {
+      c.lineWidth = 0.13; circle(c, RINGS.fifteen); c.stroke(); circle(c, RINGS.ten); c.stroke();
+      c.lineWidth = 0.09;
+      for (const a of [45, 135, 225, 315]) { const p = polar(RINGS.ten, a), q = polar(RINGS.line, a); c.beginPath(); c.moveTo(p.x, p.y); c.lineTo(q.x, q.y); c.stroke(); }
+      if (g.id !== 'knockout') {
+        c.fillStyle = skin.line; c.globalAlpha = 0.55; c.textAlign = 'center'; c.textBaseline = 'middle';
+        for (const a of [90, 270]) for (const [r, t] of [[10, '5'], [6, '10'], [2.7, '15']]) {
+          c.save(); c.rotate((a - 90) * Math.PI / 180); c.translate(0, r); c.font = '1.05px "Lilita One", sans-serif'; c.fillText(t, 0, 0); c.restore();
+        }
+        c.globalAlpha = 1;
+      }
+    }
+    c.lineWidth = 0.13; circle(c, RINGS.line); c.stroke();
+  } else {
+    c.fillStyle = radial(c, 1, BOARD.rail, ...skin.felt); circle(c, BOARD.rail); c.fill();
+    const r = rng(3);
+    c.fillStyle = '#000'; c.globalAlpha = 0.05;
+    for (let i = 0; i < 1600; i++) { const p = polar(Math.sqrt(r()) * BOARD.rail, r() * 360); c.fillRect(p.x, p.y, 0.09, 0.09); }
+    c.globalAlpha = 1;
+    c.strokeStyle = 'rgba(255,255,255,.4)'; c.lineWidth = 0.08;
+    circle(c, BOARD.breakR); c.stroke();
+    for (const h of g.world().holes) {
+      c.fillStyle = skin.rim[0]; circle(c, h.r + 0.24, h.x, h.y); c.fill();
+      c.save(); c.translate(h.x, h.y); c.fillStyle = radial(c, 0, h.r, '#000', '#17110d'); circle(c, h.r); c.fill(); c.restore();
+    }
+    if (g.id === 'carrooka') COLOURS.forEach((k, i) => {
+      const p = polar(BOARD.spotR, 60 * [1, 2, 3, 5, 0, 4][i]);
+      c.strokeStyle = FACE[k][0]; c.lineWidth = 0.12; circle(c, 0.42, p.x, p.y); c.stroke();
+    });
+  }
+  return cv;
+}
+
+/** The fixed layer: light falling across the table, which must not turn with it. */
+function paintLight(g, size) {
+  const cv = canvas(size), c = cv.getContext('2d'), V = g.viewR;
+  c.translate(size / 2, size / 2); c.scale(size / 2 / V, size / 2 / V);
+  const inner = g.board === 'crokinole' ? 13.55 : BOARD.rail;
+  let l = c.createLinearGradient(-V * 0.7, -V * 0.7, V * 0.7, V * 0.7);
+  l.addColorStop(0, 'rgba(255,255,255,.4)'); l.addColorStop(0.45, 'rgba(255,255,255,0)'); l.addColorStop(1, 'rgba(0,0,0,.45)');
+  c.fillStyle = l; c.beginPath(); c.arc(0, 0, V - 0.05, 0, TAU); c.arc(0, 0, inner, 0, TAU, true); c.fill();
+  c.save(); circle(c, inner); c.clip();
+  c.shadowColor = 'rgba(0,0,0,.75)'; c.shadowBlur = size * 0.022; c.shadowOffsetX = size * 0.006; c.shadowOffsetY = size * 0.01;
+  c.strokeStyle = '#000'; c.lineWidth = 0.5; circle(c, inner + 0.25); c.stroke();
+  c.restore();
+  l = c.createRadialGradient(-V * 0.35, -V * 0.45, 0, -V * 0.35, -V * 0.45, V * 1.15);
+  l.addColorStop(0, 'rgba(255,255,255,.2)'); l.addColorStop(0.5, 'rgba(255,255,255,.03)'); l.addColorStop(1, 'rgba(0,0,0,.18)');
+  c.fillStyle = l; circle(c, g.board === 'crokinole' ? RINGS.edge : inner); c.fill();
+  return cv;
+}
+
+export function drawDisc(c, r, base, edge, paint) {
+  c.fillStyle = edge; circle(c, r); c.fill();
+  c.fillStyle = base; circle(c, r * 0.9, 0, -r * 0.05); c.fill();
+  c.save(); c.translate(0, -r * 0.05); paint?.(c, r * 0.9); c.restore();
+  const l = c.createLinearGradient(-r * 0.6, -r, r * 0.5, r);
+  l.addColorStop(0, 'rgba(255,255,255,.55)'); l.addColorStop(0.4, 'rgba(255,255,255,.06)'); l.addColorStop(1, 'rgba(0,0,0,.28)');
+  c.fillStyle = l; circle(c, r * 0.9, 0, -r * 0.05); c.fill();
+  c.strokeStyle = 'rgba(255,255,255,.35)'; c.lineWidth = Math.max(0.5, r * 0.06);
+  c.beginPath(); c.arc(0, -r * 0.05, r * 0.86, Math.PI * 1.05, Math.PI * 1.75); c.stroke();
+}
+const poolPaint = (id, k) => (c, r) => {
+  const col = POOL[(id - 1) % 8 % 7];
+  if (k === 'b') { c.save(); circle(c, r); c.clip(); c.fillStyle = col; c.fillRect(-r, -r * 0.42, r * 2, r * 0.84); c.restore(); }
+  c.fillStyle = '#fff'; circle(c, r * 0.42); c.fill();
+  c.fillStyle = '#16161c'; c.font = `900 ${r * 0.62}px "Barlow Condensed", sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillText(id, 0, r * 0.05);
+};
+/** Colours and pattern for any disc in any game. */
+export function faceOf(d, skins, striker) {
+  if (d.k === 'striker') { const s = striker ?? skins[0]; return [s.base, '#ffffff', s.paint, `st-${s.id}`]; }
+  if (d.k === 'd') { const s = skins[d.o]; return [s.base, s.edge, s.paint, s.id]; }
+  if (d.k === 'a') return [POOL[(d.id - 1) % 7], '#2a2a33', poolPaint(d.id, 'a'), `p${d.id}`];
+  if (d.k === 'b') return ['#f7f3ea', '#8f887a', poolPaint(d.id, 'b'), `p${d.id}`];
+  if (d.k === '8') return [...FACE[8], poolPaint(8, 'a'), 'p8'];
+  return [...FACE[d.k], null, d.k];
+}
+
+export class Renderer {
+  constructor(cv) {
+    this.cv = cv; this.c = cv.getContext('2d');
+    this.rot = 0; this.sprites = new Map(); this.fx = []; this.falls = []; this.pops = []; this.shake = 0; this.now = 0;
+    this.calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  }
+
+  setGame(g, skin) { this.g = g; this.skin = skin; this.fx = []; this.falls = []; this.pops = []; this.fit(); }
+
+  fit() {
+    const box = this.cv.getBoundingClientRect();
+    if (!box.width || !this.g) return;
+    this.dpr = Math.min(3, devicePixelRatio || 1);
+    this.w = box.width; this.h = box.height;
+    this.cv.width = Math.round(box.width * this.dpr); this.cv.height = Math.round(box.height * this.dpr);
+    this.scale = Math.min(box.width, box.height) / 2 / this.g.viewR;
+    this.cx = box.width / 2; this.cy = box.height / 2;
+    const size = this.scale * this.g.viewR * 2 * this.dpr;
+    this.board = paintBoard(this.g, this.skin, size);
+    this.light = paintLight(this.g, size);
+    this.sprites.clear();
+  }
+
+  toScreen(x, y) {
+    const a = Math.cos(this.rot), b = Math.sin(this.rot);
+    return [this.cx + (x * a - y * b) * this.scale, this.cy + (x * b + y * a) * this.scale];
+  }
+  toBoard(px, py) {
+    const a = Math.cos(this.rot), b = Math.sin(this.rot), x = (px - this.cx) / this.scale, y = (py - this.cy) / this.scale;
+    return { x: x * a + y * b, y: -x * b + y * a };
+  }
+
+  sprite(d, skins, striker) {
+    const [base, edge, paint, key] = faceOf(d, skins, striker);
+    const id = `${key}:${d.r}`;
+    if (!this.sprites.has(id)) {
+      const r = d.r * this.scale * this.dpr, cv = canvas(r * 2 + 4), c = cv.getContext('2d');
+      c.translate(cv.width / 2, cv.height / 2);
+      drawDisc(c, r, base, edge, paint);
+      this.sprites.set(id, cv);
+    }
+    return this.sprites.get(id);
+  }
+
+  // Effects -------------------------------------------------------------
+  spark(x, y, colour, n, power) {
+    if (this.calm) return;
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * TAU, v = power * (0.3 + Math.random());
+      this.fx.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, t: 0, life: 0.25 + Math.random() * 0.35, colour, r: 0.08 + Math.random() * 0.12 });
+    }
+  }
+  pop(x, y, text, colour) { this.pops.push({ x, y, text, colour, t: 0 }); }
+  fall(d, x, y, kind) { this.falls.push({ d: { ...d }, x0: d.x, y0: d.y, x, y, kind, t: 0 }); }
+
+  draw(scene, dt) {
+    const { c, dpr, scale } = this, { state, discs, skins, striker } = scene;
+    if (!this.board) return;
+    this.now += dt;
+    c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    c.clearRect(0, 0, this.w, this.h);
+    this.shake *= Math.pow(0.001, dt);
+    if (this.shake > 0.05 && !this.calm) c.translate((Math.random() - 0.5) * this.shake, (Math.random() - 0.5) * this.shake);
+
+    const S = this.g.viewR * scale;
+    c.save(); c.translate(this.cx, this.cy);
+    c.save(); c.rotate(this.rot); c.drawImage(this.board, -S, -S, S * 2, S * 2);
+    c.scale(scale, scale); this.under(c, scene);
+    c.restore();
+    c.drawImage(this.light, -S, -S, S * 2, S * 2);
+    c.restore();
+
+    for (const f of this.falls) this.drawFall(f, skins, striker, dt);
+    this.falls = this.falls.filter(f => f.t < 1);
+
+    // Board-space overlays that sit below the discs.
+    c.save(); c.translate(this.cx, this.cy); c.rotate(this.rot); c.scale(scale, scale);
+    if (scene.guide) this.drawGuide(c, scene.guide);
+    c.restore();
+
+    const all = scene.ghost ? [...discs, scene.ghost] : discs;
+    c.fillStyle = 'rgba(0,0,0,.34)';
+    for (const d of all) { const [x, y] = this.toScreen(d.x, d.y); circle(c, d.r * scale, x + scale * 0.13, y + scale * 0.24); c.fill(); }
+    for (const d of all) this.drawAt(d, skins, striker);
+    if (scene.faces) this.drawFaces(all, scene);
+
+    if (scene.glow) {
+      const pulse = 0.5 + 0.5 * Math.sin(this.now * 5);
+      for (const id of scene.glow) {
+        const d = all.find(q => q.id === id); if (!d) continue;
+        const [x, y] = this.toScreen(d.x, d.y);
+        const on = id === scene.selected;
+        c.strokeStyle = on ? '#fff' : `rgba(255,226,122,${0.35 + 0.5 * pulse})`; c.lineWidth = on ? 3 : 2;
+        circle(c, d.r * scale + 2.5 + (on ? 1.5 * pulse : 0), x, y); c.stroke();
+      }
+    }
+
+    this.over(c, scene);
+    for (const p of this.fx) {
+      p.t += dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.94; p.vy *= 0.94;
+      const [x, y] = this.toScreen(p.x, p.y);
+      c.globalAlpha = Math.max(0, 1 - p.t / p.life); c.fillStyle = p.colour; circle(c, p.r * scale, x, y); c.fill();
+    }
+    c.globalAlpha = 1;
+    this.fx = this.fx.filter(p => p.t < p.life);
+    for (const p of this.pops) {
+      p.t += dt;
+      const [x, y] = this.toScreen(p.x, p.y), s = Math.min(1, p.t * 7) * (1 + 0.25 * Math.max(0, 1 - p.t * 5));
+      c.save();
+      c.font = '34px "Lilita One", sans-serif'; c.textAlign = 'center'; c.lineJoin = 'round';
+      const full = c.measureText(p.text).width + 20, fit = Math.min(1, this.w / full), half = full * fit / 2;
+      c.translate(Math.max(half, Math.min(this.w - half, x)), Math.max(30, y - 16 - p.t * 26)); c.scale(s * fit, s * fit);
+      c.globalAlpha = Math.min(1, (1.3 - p.t) * 3);
+      c.lineWidth = 7; c.strokeStyle = '#08234f'; c.strokeText(p.text, 0, 0); c.fillStyle = p.colour; c.fillText(p.text, 0, 0);
+      c.restore();
+    }
+    this.pops = this.pops.filter(p => p.t < 1.3);
+  }
+
+  drawAt(d, skins, striker, k = 1) {
+    const [x, y] = this.toScreen(d.x, d.y), sp = this.sprite(d, skins, striker), w = sp.width / this.dpr * k;
+    this.c.drawImage(sp, x - w / 2, y - w / 2, w, w);
+  }
+
+  /** Everyone watches whatever is moving, and anyone about to be hit looks alarmed. */
+  drawFaces(all, { skins, striker, shooter, focus }) {
+    const c = this.c, movers = all.filter(d => d.vx || d.vy);
+    for (const d of all) {
+      if (d.k === '8' || d.k === 'a' || d.k === 'b') continue;
+      const who = d.k === 'striker' ? striker : d.k === 'd' ? skins[d.o] : undefined;
+      let look = focus, near = Infinity, mood = 'calm';
+      for (const m of movers) {
+        if (m === d) continue;
+        const q = (m.x - d.x) ** 2 + (m.y - d.y) ** 2;
+        if (q < near) { near = q; look = m; }
+        const closing = m.vx * (d.x - m.x) + m.vy * (d.y - m.y);
+        if (q < 36 && closing > 25 * Math.sqrt(q)) mood = 'scared';
+      }
+      const v = Math.hypot(d.vx || 0, d.vy || 0);
+      if (v > 12) { look = { x: d.x + d.vx, y: d.y + d.vy }; mood = d.id === shooter ? 'happy' : 'scared'; }
+      if (!look || look === d || (look.x === d.x && look.y === d.y)) look = { x: 0, y: 0 };
+      const [x, y] = this.toScreen(d.x, d.y), [tx, ty] = this.toScreen(look.x, look.y);
+      const l = Math.hypot(tx - x, ty - y) || 1;
+      c.save(); c.translate(x, y - d.r * this.scale * 0.03);
+      drawFace(c, d.r * this.scale * 0.92, who, {
+        lx: (tx - x) / l, ly: (ty - y) / l, mood, blink: !this.calm && (this.now * 0.31 + d.id * 0.37) % 1 < 0.035,
+      });
+      c.restore();
+    }
+  }
+
+  drawFall(f, skins, striker, dt) {
+    f.t += dt / (f.kind === 'hole' ? 0.28 : 0.5);
+    const t = Math.min(1, f.t), e = 1 - (1 - t) * (1 - t), c = this.c;
+    c.globalAlpha = f.kind === 'hole' ? 1 - t * 0.85 : 1 - t * t;
+    this.drawAt({ ...f.d, x: f.x0 + (f.x - f.x0) * e, y: f.y0 + (f.y - f.y0) * e }, skins, striker, 1 - (f.kind === 'hole' ? 0.4 : 0.15) * t);
+    c.globalAlpha = 1;
+  }
+
+  /** Centre hole, pegs and mode-specific surface marks. Runs in board space. */
+  under(c, { state, skins }) {
+    const g = this.g;
+    if (g.board !== 'crokinole') return;
+    const w = g.world(state);
+    if (g.id === 'knockout') {
+      const e = edgeAt(state.turns);
+      if (e < 13) {
+        c.fillStyle = 'rgba(10,6,4,.78)'; c.beginPath(); c.arc(0, 0, 13.02, 0, TAU); c.arc(0, 0, e, 0, TAU, true); c.fill();
+        c.strokeStyle = '#ff7a3c'; c.lineWidth = 0.18; circle(c, e); c.stroke();
+      }
+    }
+    if (g.pull) {
+      for (let i = 0; i < 3; i++) {
+        c.save(); c.rotate((this.calm ? 0 : this.now * 0.9) + i * TAU / 3);
+        c.strokeStyle = 'rgba(190,150,255,.5)'; c.lineWidth = 0.16; c.lineCap = 'round'; c.beginPath();
+        for (let a = 0; a < 4.2; a += 0.2) c.lineTo(Math.cos(a) * (0.9 + a * 1.1), Math.sin(a) * (0.9 + a * 1.1));
+        c.stroke(); c.restore();
+      }
+      c.strokeStyle = '#d3b4ff'; c.lineWidth = 0.13; circle(c, w.horizon + 0.75); c.stroke();
+    }
+    for (const h of w.holes) {
+      c.fillStyle = radial(c, 0, h.r, '#000', '#1d120a'); circle(c, h.r); c.fill();
+      c.strokeStyle = 'rgba(255,240,210,.5)'; c.lineWidth = 0.09; circle(c, h.r + 0.04); c.stroke();
+    }
+    w.pegs.forEach((p, i) => {
+      if (p.kick) {
+        const o = state.bump?.[i] ?? -1;
+        c.fillStyle = 'rgba(0,0,0,.35)'; circle(c, p.r + 0.3, p.x, p.y); c.fill();
+        c.fillStyle = o < 0 ? '#d5d9e4' : skins[o].base; circle(c, p.r + 0.18, p.x, p.y); c.fill();
+        c.fillStyle = '#fff'; circle(c, p.r * 0.5, p.x, p.y); c.fill();
+        if (o >= 0) { c.strokeStyle = '#fff'; c.lineWidth = 0.1; circle(c, p.r + 0.18, p.x, p.y); c.stroke(); }
+      } else {
+        c.fillStyle = 'rgba(0,0,0,.4)'; circle(c, p.r + 0.1, p.x, p.y); c.fill();
+        c.fillStyle = '#e9e4da'; circle(c, p.r + 0.02, p.x, p.y); c.fill();
+        c.fillStyle = '#8d8778'; circle(c, p.r * 0.5, p.x, p.y); c.fill();
+      }
+    });
+  }
+
+  over(c, { arc }) {
+    if (!arc) return;
+    // Where the shooting disc may be placed.
+    c.save(); c.translate(this.cx, this.cy); c.rotate(this.rot); c.scale(this.scale, this.scale);
+    const a = arc.center * Math.PI / 180, h = arc.half * Math.PI / 180;
+    c.strokeStyle = 'rgba(255,232,140,.75)'; c.lineWidth = 0.16; c.setLineDash([0.5, 0.4]);
+    c.beginPath(); c.arc(0, 0, arc.r, a - h, a + h); c.stroke();
+    c.restore();
+  }
+
+  drawGuide(c, gd) {
+    c.lineCap = 'round'; c.lineJoin = 'round';
+    const line = (pts, style, w) => { c.strokeStyle = style; c.lineWidth = w; c.beginPath(); pts.forEach(p => c.lineTo(p.x, p.y)); c.stroke(); };
+    if (gd.path.length > 1) { line(gd.path, 'rgba(0,0,0,.35)', 0.3); line(gd.path, '#fff', 0.14); }
+    if (gd.ghost) { c.strokeStyle = gd.ok === false ? '#ff5a4f' : '#fff'; c.lineWidth = 0.13; circle(c, gd.ghost.r, gd.ghost.x, gd.ghost.y); c.stroke(); }
+    if (gd.ok === false) { const r = gd.ghost.r * 0.5; line([{ x: gd.ghost.x - r, y: gd.ghost.y - r }, { x: gd.ghost.x + r, y: gd.ghost.y + r }], '#ff5a4f', 0.16); }
+    if (gd.push) line(gd.push, '#ffe27a', 0.16);
+  }
+}

@@ -1,0 +1,421 @@
+// Runs one match: turns, aiming, animation, the computer player and the online link.
+import { DT } from './physics.js';
+import { makeShot, setup, speedOf, polar, other } from './games/common.js';
+import { think } from './ai.js';
+import { play, buzz, wake } from './audio.js';
+import { profile, bump } from './profile.js';
+import { shout, pick, voice } from './lines.js';
+
+const TURN_SECS = 45;
+const norm = a => Math.atan2(Math.sin(a), Math.cos(a));
+
+export class Match {
+  /**
+   * o: { g, state, kind: 'local'|'cpu'|'online', me, skins, names, level, guide, online, view, ui }
+   * ui: { hud(m), say(seat, text), card(m, done), over(m), toast(text), power(p) }
+   */
+  constructor(o) {
+    Object.assign(this, o);
+    this.queue = []; this.sim = null; this.acc = 0; this.power = 0; this.spin = 0; this.stopped = false;
+    this.rotTo = 0; this.clock = 0; this.dirty = true;
+    if (this.online) this.wire();
+    this.view.rot = this.rotTo = this.seatRot(this.kind === 'local' ? this.state.turn : this.me);
+    this.last = performance.now();
+    this.frame = this.frame.bind(this);
+    this.bind();
+    this.beginTurn();
+    requestAnimationFrame(this.frame);
+  }
+
+  stop() { this.stopped = true; this.unbind?.(); clearTimeout(this.cardTimer); }
+  seatRot(p) { return p === 0 ? 0 : Math.PI; }
+  isMine(seat = this.state.turn) { return this.kind === 'local' || seat === this.me; }
+  get canAct() { return !this.sim && !this.pending && this.state.phase === 'aim' && this.isMine() && !this.paused; }
+
+  // Turn flow ------------------------------------------------------------
+  beginTurn() {
+    const { g, state } = this;
+    this.sim = null; this.pending = null; this.thinking = null; this.power = 0; this.remote = null;
+    this.ui.power(0);
+    this.ui.hud(this);
+    if (this.queue.length) return this.applyRemote(this.queue.shift());
+    if (state.phase === 'over') { this.rotKeep = true; this.cardTimer = setTimeout(() => this.ui.over(this), 900); return; }
+    if (state.phase === 'roundEnd') {
+      this.cardTimer = setTimeout(() => this.ui.card(this, () => this.nextRound()), 700);
+      return;
+    }
+    this.place = g.placement(state);
+    this.clock = this.kind === 'online' ? TURN_SECS : 0;
+    this.warned = 0;
+    this.spin = 0;
+    if (this.place.type === 'arc') {
+      let off = 0;
+      for (const a of [0, 5, -5, 10, -10, 16, -16, 22, -22, 30, -30, 38, -38]) if (Math.abs(a) <= this.place.half && g.canPlace(state, polar(this.place.r, this.place.center + a))) { off = a; break; }
+      this.pos = polar(this.place.r, this.place.center + off);
+      this.sel = -1;
+    } else if (this.place.type === 'fixed') {
+      this.sel = this.place.id;
+      this.pos = this.disc(this.sel);
+    } else {
+      const ids = this.place.ids;
+      this.sel = ids.includes(state.pick?.[state.turn]) ? state.pick[state.turn] : ids[0];
+      this.pos = this.disc(this.sel);
+    }
+    this.aimAtDefault();
+    this.turnBoard();
+    if (this.isMine()) { if (this.kind !== 'local') { play('turn'); buzz(20); } }
+    else if (this.kind === 'cpu') { this.thinking = think(g, state, this.level); this.thought = null; this.thinkFor = 0; }
+    this.dirty = true;
+  }
+
+  disc(id) { return this.state.discs.find(d => d.id === id); }
+
+  aimAtDefault() {
+    let t = { x: 0, y: 0 };
+    if (this.place.type !== 'arc') {
+      const { g, state } = this, foes = state.discs.filter(d => d.id !== this.sel && (g.legal ? g.legal(state, d) : d.o !== state.turn));
+      foes.sort((a, b) => Math.hypot(a.x - this.pos.x, a.y - this.pos.y) - Math.hypot(b.x - this.pos.x, b.y - this.pos.y));
+      if (foes[0]) t = foes[0];
+    }
+    this.aimAt(t);
+  }
+  aimAt(p) {
+    const dx = p.x - this.pos.x, dy = p.y - this.pos.y;
+    if (Math.hypot(dx, dy) < 0.4) return;
+    this.angle = Math.atan2(dy, dx);
+    this.target = { x: p.x, y: p.y };
+    this.touched();
+  }
+  turnAim(da) {
+    this.angle = norm(this.angle + da);
+    const l = Math.max(3, Math.hypot(this.target.x - this.pos.x, this.target.y - this.pos.y));
+    this.target = { x: this.pos.x + Math.cos(this.angle) * l, y: this.pos.y + Math.sin(this.angle) * l };
+    this.touched();
+  }
+  touched() { this.dirty = true; this.aimSent = false; }
+
+  /** Turns the board so whoever is shooting does it from the bottom of the screen. */
+  turnBoard() {
+    if (!this.g.spins) { this.rotTo = this.seatRot(this.kind === 'local' ? this.state.turn : this.me); return; }
+    if (!this.isMine()) return;
+    if (Math.hypot(this.pos.x, this.pos.y) < 3) return;
+    this.rotTo = Math.PI / 2 - Math.atan2(this.pos.y, this.pos.x);
+  }
+
+  nextRound() {
+    clearTimeout(this.cardTimer);
+    if (this.stopped || this.state.phase !== 'roundEnd') return;
+    this.state = this.g.nextRound(this.state);
+    this.beginTurn();
+  }
+
+  shotNow(p) { return makeShot(this.pos, this.angle, p, { s: this.g.spin ? this.spin : 0, id: this.sel }); }
+
+  fire(p) {
+    if (!this.canAct) return;
+    if (this.place.type === 'arc' && !this.g.canPlace(this.state, this.pos)) { this.ui.toast('No room there. Slide your disc along the line'); play('bad'); return; }
+    this.run(this.shotNow(p), null);
+  }
+
+  /** Plays a shot. `after` is given for remote shots, where the shooter's result is final. */
+  run(shot, after) {
+    const { g, state } = this;
+    this.shooterSeat = state.turn;
+    if (shot.pass) { after ??= g.pass(state); if (this.kind === 'online' && this.isMine()) this.online.shot(shot, after); return this.commit(after); }
+    const mine = !after;
+    after ??= g.resolve(state, setup(g, state, shot).run());
+    if (this.kind === 'online' && mine) this.online.shot(shot, after);
+    this.pending = after;
+    this.sim = setup(g, state, shot);
+    this.acc = 0; this.linger = 0; this.binned = 0;
+    if (this.place.type === 'arc') this.pos = null;
+    this.gain = (after.gained ?? [0, 0]).slice();
+    play('flick', shot.p / 1000); buzz(8 + shot.p / 60);
+  }
+
+  commit(after) {
+    const seat = this.shooterSeat, n = after.note, sim = this.sim, shotId = sim?.shooter?.id;
+    this.state = after;
+    if (n) {
+      const good = n.kind === 'great';
+      if (good) { play('great'); this.quip(seat, 'great', 0.75); if (!this.skins[other(seat)].doubts && !this.skins[other(seat)].accuses) this.quip(other(seat), 'hurt', 0.25, 1400); }
+      else if (n.kind === 'bad') { play('bad'); buzz([30, 40, 30]); this.quip(seat, 'bad', 0.7); }
+      this.ui.toast(n.text, n.kind);
+    }
+    const g20 = after.gained?.[seat] ?? 0;
+    if (g20 && this.kind !== 'local' && seat === this.me) bump('twenties', g20);
+    if (g20 && this.kind === 'local') bump('twenties', g20);
+    this.blowWhistle(other(seat));
+    if (shotId !== undefined) { this.demandId(other(seat), shotId); this.cryFoul(other(seat), sim); }
+    this.beginTurn();
+  }
+
+  /** Aaron calls technical fouls on the other player. Pure theatre: the score never changes. */
+  blowWhistle(ref) {
+    const lines = this.skins[ref].ref && voice(this.skins[ref]).fouls;
+    if (!lines || this.state.phase !== 'aim' || Math.random() > 0.38) return;
+    setTimeout(() => {
+      if (this.stopped) return;
+      play('whistle'); this.view.pop(0, 0, 'TECHNICAL FOUL!', '#ffdf1f'); this.ui.say(ref, pick(lines));
+    }, 500);
+  }
+
+  /** Maureen refuses to believe any score the other player makes. Also pure theatre. */
+  demandId(seat, shotId) {
+    const doubt = this.skins[seat].doubts && voice(this.skins[seat]).doubt, s = this.state;
+    if (!doubt) return;
+    const d = this.g.ringValue && this.g.id !== 'curl' && s.discs.find(q => q.id === shotId);
+    const worth = s.gained?.[other(seat)] ? 20 : d ? this.g.ringValue(d) : s.note?.kind === 'great' ? 'other' : 0;
+    if (!worth || Math.random() > (worth === 20 ? 0.95 : 0.4)) return;
+    setTimeout(() => {
+      if (this.stopped) return;
+      play('bad'); if (worth === 20) this.view.pop(0, 0, 'GOT ANY ID?', '#7ff0ea'); this.ui.say(seat, pick(doubt[worth]));
+    }, 1100);
+  }
+
+  /** The Park Chav is certain you were aiming at her, above all when you were. */
+  cryFoul(seat, sim) {
+    if (!this.skins[seat].accuses) return;
+    const hit = sim.discs.some(d => d.o === seat && sim.struck.has(d.id));
+    if (Math.random() > (hit ? 0.7 : 0.2)) return;
+    setTimeout(() => {
+      if (this.stopped) return;
+      this.view.shake = 8; play('bad'); this.view.pop(0, 0, 'OI!!', '#ff9ccb'); this.ui.say(seat, pick(voice(this.skins[seat]).accuse));
+    }, 800);
+  }
+
+  quip(seat, mood, chance = 1, delay = 0) {
+    if (Math.random() > chance) return;
+    const line = pick(voice(this.skins[seat])[mood]);
+    setTimeout(() => { if (!this.stopped) this.ui.say(seat, line); }, delay);
+  }
+  taunt(seat) {
+    const now = performance.now();
+    if (now - (this.taunted ?? -1e9) < 2200) return;
+    this.taunted = now;
+    if (this.kind === 'online') {
+      if (seat !== this.me) return;
+      const i = Math.floor(Math.random() * 3);
+      this.online.send('emote', { n: i });
+      return this.ui.say(seat, voice(this.skins[seat]).taunt[i]);
+    }
+    this.quip(seat, 'taunt');
+  }
+
+  // Online ---------------------------------------------------------------
+  wire() {
+    const on = this.online.on;
+    on.shot = (shot, after) => { const m = { shot, after }; if (this.sim) this.queue.push(m); else this.applyRemote(m); };
+    on.resync = state => { this.queue = []; clearTimeout(this.cardTimer); this.ui.uncard(); this.state = structuredClone(state); this.beginTurn(); };
+    on.aim = a => { if (!this.sim && !this.isMine()) { this.remote = a; this.dirty = true; } };
+    on.emote = d => this.ui.say(other(this.me), voice(this.skins[other(this.me)]).taunt[Math.abs(d) % 3]);
+    on.peer = alive => { this.peerAlive = alive; this.ui.link(this); };
+    on.status = () => this.ui.link(this);
+    on.left = () => this.ui.left(this);
+  }
+  applyRemote({ shot, after }) {
+    clearTimeout(this.cardTimer);
+    this.ui.uncard();
+    if (this.state.phase === 'roundEnd') { this.state = this.g.nextRound(this.state); this.place = this.g.placement(this.state); }
+    if (this.state.phase !== 'aim' || this.isMine()) { this.state = structuredClone(after); return this.beginTurn(); }
+    this.run(shot, structuredClone(after));
+  }
+
+  // Frame ----------------------------------------------------------------
+  frame(now) {
+    if (this.stopped) return;
+    requestAnimationFrame(this.frame);
+    const dt = Math.min(0.05, (now - this.last) / 1000);
+    this.last = now;
+    if (this.sim) this.advance(dt);
+    else if (this.thinking) this.ponder(dt);
+    if (this.clock > 0 && !this.sim && this.state.phase === 'aim') this.tick(dt);
+    if (this.online && !this.sim && this.isMine() && !this.aimSent && now - (this.sentAt ?? 0) > 220 && this.state.phase === 'aim' && this.pos) {
+      this.aimSent = true; this.sentAt = now;
+      this.online.send('aim', { x: this.pos.x, y: this.pos.y, a: this.angle, id: this.sel });
+    }
+    if (!this.spinDrag) this.view.rot += norm(this.rotTo - this.view.rot) * (1 - Math.exp(-dt * 7));
+    this.view.draw(this.scene(), dt);
+  }
+
+  tick(dt) {
+    const before = Math.ceil(this.clock);
+    this.clock = Math.max(0, this.clock - dt);
+    const t = Math.ceil(this.clock);
+    if (t !== before) { this.ui.clock(this); if (t <= 5 && t > 0 && this.isMine()) play('tick'); }
+    if (this.clock === 0 && this.isMine()) { this.power = 0; this.run({ pass: true }, null); }
+  }
+
+  ponder(dt) {
+    this.thinkFor += dt;
+    const until = performance.now() + 7;
+    while (!this.thought && performance.now() < until) { const r = this.thinking.next(); if (r.done) this.thought = r.value; }
+    if (!this.thought) return;
+    const t = this.thought;
+    if (this.place.type === 'arc') { const p = { x: t.x / 1e4, y: t.y / 1e4 }; this.pos = { x: this.pos.x + (p.x - this.pos.x) * 0.16, y: this.pos.y + (p.y - this.pos.y) * 0.16 }; }
+    else if (this.place.type === 'pick' && this.sel !== t.id) { this.sel = t.id; this.pos = this.disc(t.id); }
+    this.angle += norm(Math.atan2(t.dy, t.dx) - this.angle) * 0.12;
+    this.dirty = true;
+    if (this.thinkFor > 1.25) { this.thinking = null; this.run(t, null); }
+  }
+
+  advance(dt) {
+    const { sim, view, skins } = this;
+    this.acc += dt;
+    while (this.acc >= DT && !sim.done) { sim.step(); this.acc -= DT; }
+    let loud = 0;
+    for (const e of sim.events) {
+      if (e.type === 'hit' || e.type === 'peg' || e.type === 'rail' || e.type === 'bumper') {
+        if (loud++ < 4) play(e.type, e.v);
+        if (e.v > 35) { view.spark(e.x, e.y, '#fff3c9', Math.min(9, e.v / 9), e.v / 9); view.shake = Math.min(9, view.shake + e.v / 28); if (e.v > 60) buzz(12); }
+        if (e.type === 'bumper') view.spark(e.x, e.y, '#ff8fc0', 8, 9);
+      } else if (e.type === 'sink') {
+        play('sink'); buzz(25);
+        const d = e.extra;
+        view.fall(d, e.x, e.y, 'hole');
+        if (d.o >= 0 && this.gain[d.o] > 0) {
+          this.gain[d.o]--;
+          view.spark(e.x, e.y, '#ffd60a', 26, 13);
+          view.pop(e.x, e.y, shout(d.o === this.shooterSeat ? 'twenty' : 'given'), '#ffd60a');
+        } else if (this.g.id === 'knockout') this.out(d);
+      } else if (e.type === 'ditch') {
+        play('ditch', e.v);
+        const d = e.extra, l = Math.hypot(d.x, d.y) || 1, reach = this.g.id === 'knockout' ? l + 0.9 : 13.35;
+        view.fall(d, d.x / l * reach, d.y / l * reach, 'ditch');
+        this.out(d);
+      }
+    }
+    sim.events.length = 0;
+    if (sim.done) {
+      this.linger += dt;
+      if (this.linger > 0.42) {
+        // Discs that get taken off for a foul or a line call slide away rather than vanish.
+        const keep = new Set(this.pending.discs.map(d => d.id));
+        if (this.pending.phase === 'aim' || this.g.board === 'crokinole') for (const d of sim.live) if (!keep.has(d.id)) {
+          const l = Math.hypot(d.x, d.y) || 1; view.fall(d, d.x / l * 13.35, d.y / l * 13.35, 'ditch');
+        }
+        this.commit(this.pending);
+      }
+    }
+  }
+  out(d) {
+    this.binned++;
+    if (d.o < 0) return;
+    if (d.o === this.shooterSeat) { if (this.g.id === 'knockout') this.view.pop(d.x, d.y, shout('own'), '#ff8a7a'); }
+    else if (this.binned === 1) this.view.pop(d.x, d.y, shout('ditch'), '#fff');
+    else if (this.binned === 3) this.view.pop(0, 0, shout('many'), '#ffd60a');
+  }
+
+  scene() {
+    const { state, sim, skins } = this;
+    const s = { state, skins, striker: skins[state.turn], faces: profile.faces, shooter: sim?.shooter?.id };
+    if (sim) { s.discs = sim.live; return s; }
+    s.discs = state.discs;
+    if (state.phase !== 'aim' || !this.pos) return s;
+    const mine = this.isMine();
+    if (!mine && this.remote) {
+      const r = this.remote;
+      if (this.place.type === 'arc') this.pos = { x: r.x, y: r.y };
+      else if (this.disc(r.id)) { this.sel = r.id; this.pos = this.disc(r.id); }
+      this.angle += norm(r.a - this.angle) * 0.2;
+      this.dirty = true;
+    }
+    if (this.place.type === 'arc') {
+      const sh = this.g.shooter(state, { x: this.pos.x * 1e4, y: this.pos.y * 1e4 });
+      s.ghost = { ...sh, x: this.pos.x, y: this.pos.y };
+      s.focus = s.ghost;
+      if (mine) { s.arc = this.place; s.glow = [sh.id]; s.selected = sh.id; }
+    } else {
+      s.focus = this.pos;
+      if (mine) { s.glow = this.place.ids ?? [this.sel]; s.selected = this.sel; }
+    }
+    if (mine || this.thought || this.remote) s.guide = this.guide();
+    return s;
+  }
+
+  /** Runs the real physics ahead to draw the aiming line, so it can never lie. */
+  guide() {
+    if (this.guideMode === 'off') return null;
+    if (!this.dirty) return this.line;
+    this.dirty = false;
+    const { g, state } = this, full = this.guideMode === 'full';
+    const speed = g.curved ? speedOf(this.power * 1000 || 330, g.world(state).vmax) : 150;
+    const sim = setup(g, state, this.shotNow(300), speed);
+    sim.record = false;
+    const me = sim.shooter, path = [{ x: me.x, y: me.y }], max = full ? 60 : 5;
+    let len = 0, px = me.x, py = me.y, pegs = 0;
+    const out = { path };
+    while (!sim.done && !me.out) {
+      sim.step();
+      len += Math.hypot(me.x - px, me.y - py); px = me.x; py = me.y;
+      const turned = sim.pegHits.length > pegs;
+      if (sim.steps % 3 === 0 || turned || sim.first !== null) path.push({ x: px, y: py });
+      if (turned) { pegs = sim.pegHits.length; if (pegs > 1) break; }
+      if (sim.first !== null) {
+        out.ghost = { x: px, y: py, r: me.r };
+        const d = sim.discs.find(q => q.id === sim.first), v = Math.hypot(d.vx, d.vy);
+        out.ok = g.legal ? g.legal(state, d) : undefined;
+        if (full && v > 0) out.push = [{ x: d.x, y: d.y }, { x: d.x + d.vx / v * 2.4, y: d.y + d.vy / v * 2.4 }];
+        break;
+      }
+      if (g.board === 'carrooka' && Math.hypot(px, py) > 13.4 - me.r - 0.05 && len > 1) { path.push({ x: px, y: py }); if (++pegs > 3) break; }
+      if (len > max) break;
+    }
+    return (this.line = out);
+  }
+
+  // Input ----------------------------------------------------------------
+  bind() {
+    const cv = this.view.cv, ac = new AbortController(), o = { signal: ac.signal };
+    this.unbind = () => ac.abort();
+    let mode = null, start = null, prev = 0, moved = false, pid = null;
+    const at = e => { const b = cv.getBoundingClientRect(); return this.view.toBoard(e.clientX - b.left, e.clientY - b.top); };
+    const screenAngle = e => { const b = cv.getBoundingClientRect(); return Math.atan2(e.clientY - b.top - this.view.cy, e.clientX - b.left - this.view.cx); };
+    const reach = p => Math.hypot(p.x - this.pos.x, p.y - this.pos.y);
+    cv.addEventListener('pointerdown', e => {
+      wake();
+      if (pid !== null) return;
+      const p = at(e), r = Math.hypot(p.x, p.y);
+      moved = false; start = [e.clientX, e.clientY];
+      if (this.g.spins && r > 13.2 && !this.sim) { mode = 'spin'; prev = screenAngle(e); this.spinDrag = true; }
+      else if (!this.canAct) return;
+      else if (this.place.type === 'arc' && (reach(p) < 2.3 || (r > this.place.r - 0.3 && p.x * this.pos.x + p.y * this.pos.y > 0))) mode = 'place';
+      else if (this.place.type === 'pick') {
+        const near = this.place.ids.map(id => this.disc(id)).sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y))[0];
+        if (near.id !== this.sel && Math.hypot(near.x - p.x, near.y - p.y) < 1.4) { this.sel = near.id; this.pos = near; this.aimAtDefault(); play('tap'); return; }
+        mode = 'aim';
+      } else mode = 'aim';
+      if (mode === 'aim') prev = Math.atan2(p.y - this.pos.y, p.x - this.pos.x);
+      pid = e.pointerId; cv.setPointerCapture(pid);
+    }, o);
+    cv.addEventListener('pointermove', e => {
+      if (e.pointerId !== pid) return;
+      if (!moved && Math.hypot(e.clientX - start[0], e.clientY - start[1]) < 5) return;
+      moved = true;
+      if (mode === 'spin') { const a = screenAngle(e); this.view.rot += norm(a - prev); this.rotTo = this.view.rot; prev = a; return; }
+      if (!this.canAct) return;
+      const p = at(e);
+      if (mode === 'place') {
+        const c = this.place.center * Math.PI / 180, h = this.place.half * Math.PI / 180;
+        const a = c + Math.max(-h, Math.min(h, norm(Math.atan2(p.y, p.x) - c)));
+        this.pos = { x: Math.cos(a) * this.place.r, y: Math.sin(a) * this.place.r };
+        this.aimAt(this.target);
+      } else {
+        const a = Math.atan2(p.y - this.pos.y, p.x - this.pos.x);
+        this.turnAim(norm(a - prev) * Math.min(1, reach(p) / 3)); prev = a;
+      }
+    }, o);
+    const end = e => {
+      if (e.pointerId !== pid) return;
+      if (mode === 'aim' && !moved && e.type === 'pointerup' && this.canAct) this.aimAt(at(e));
+      pid = null; mode = null; this.spinDrag = false;
+    };
+    cv.addEventListener('pointerup', end, o);
+    cv.addEventListener('pointercancel', end, o);
+    addEventListener('keydown', e => {
+      if (!this.canAct || e.target.closest?.('input')) return;
+      const k = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+      if (k) { this.turnAim(k * (e.shiftKey ? 0.03 : 0.004)); e.preventDefault(); }
+    }, o);
+  }
+}

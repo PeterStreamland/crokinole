@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Crokinole Club</title>
+<meta name="claude:search" content="A two-player disc-flicking game for phones, built around crokinole. Pick a silly character, aim, pull back and flick. Includes Carrooka, an 8-ball version, and variations called Knockout, Black Hole, Pinball and Curl. Play on one phone, online with a friend, or against the computer. Styled like a loud sports game with a fighting-game character select.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#1a3be0">
+<meta name="description" content="Two-player crokinole, Carrooka and daft variations for your phone.">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Crokinole">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preload" href="fonts/barlow-800i.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<main id="home" class="screen">
+  <h1 class="logo"><span>Crokinole</span><span>Club</span></h1>
+  <div id="games" class="games" tabindex="0" aria-label="Choose a game"></div>
+  <div id="dots" class="dots" aria-hidden="true"></div>
+  <div class="modes">
+    <button id="go-online" class="btn yellow big">Play a friend online</button>
+    <button id="go-local" class="btn">Same phone</button>
+    <button id="go-cpu" class="btn">Vs computer</button>
+  </div>
+  <nav class="tabs">
+    <button id="open-rules">Rules</button>
+    <button id="open-locker">Locker</button>
+    <button id="open-settings">Settings</button>
+  </nav>
+</main>
+
+<section id="select" class="screen" hidden>
+  <header class="bar"><button class="back" data-home aria-label="Back">Back</button><h2 id="select-title">Pick your player</h2></header>
+  <div class="versus">
+    <div class="corner" id="corner0"><canvas></canvas><b></b></div>
+    <i>VS</i>
+    <div class="corner" id="corner1"><canvas></canvas><b></b></div>
+  </div>
+  <div id="roster" class="roster"></div>
+  <div class="dossier">
+    <p id="who-bio"></p>
+    <p id="who-line"></p>
+    <div id="who-stats"></div>
+  </div>
+  <button id="lock-in" class="btn yellow big">Lock in</button>
+</section>
+
+<section id="lobby" class="screen" hidden>
+  <header class="bar"><button class="back" data-home aria-label="Back">Back</button><h2>Play a friend</h2></header>
+  <div id="lobby-host" class="stack">
+    <p class="lead">Send this to your friend. The match starts when they open it.</p>
+    <output id="code" class="code"></output>
+    <button id="share" class="btn yellow big">Send invite link</button>
+    <button id="copy" class="btn">Copy link</button>
+  </div>
+  <p id="lobby-status" class="status" role="status"></p>
+</section>
+
+<section id="match" class="screen" hidden>
+  <header class="score">
+    <button class="plate" id="plate0"><canvas></canvas><span class="nm"></span><strong>0</strong></button>
+    <div class="mid"><span id="mid-top"></span><small id="mid-sub"></small><em id="clock" hidden></em></div>
+    <button class="plate right" id="plate1"><canvas></canvas><span class="nm"></span><strong>0</strong></button>
+  </header>
+  <div class="under"><span id="pips0" class="pips"></span><span id="tag0"></span><span id="tag1"></span><span id="pips1" class="pips"></span></div>
+  <div class="stage">
+    <canvas id="board"></canvas>
+    <div id="say0" class="say" hidden></div>
+    <div id="say1" class="say right" hidden></div>
+    <div id="toast" class="toast" role="status" hidden></div>
+  </div>
+  <div class="controls">
+    <div class="left">
+      <p id="hint"></p>
+      <div id="spin" class="seg" hidden></div>
+      <div id="dial" class="dial" aria-label="Fine aim, drag sideways"><span>Fine aim</span></div>
+      <div class="mini"><button id="pause" class="btn small">Menu</button><button id="taunt" class="btn small">Trash talk</button></div>
+    </div>
+    <div id="pad" class="pad" role="slider" aria-label="Power. Pull down and let go to flick" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+      <div class="fill"></div><div class="knob"><canvas></canvas></div><span class="pull">Pull</span>
+    </div>
+  </div>
+</section>
+
+<section id="splash" class="splash" hidden>
+  <div class="half a"><canvas></canvas><b></b><p></p></div>
+  <div class="half b"><canvas></canvas><b></b><p></p></div>
+  <i>VS</i>
+</section>
+
+<section id="result" class="screen" hidden>
+  <h2 id="res-title"></h2>
+  <div class="podium"><canvas id="res-win"></canvas><canvas id="res-lose"></canvas></div>
+  <blockquote id="res-line"></blockquote>
+  <div id="res-rounds" class="rounds"></div>
+  <div id="res-unlock" class="unlock" hidden></div>
+  <button id="again" class="btn yellow big">Rematch</button>
+  <button class="btn" data-home>Home</button>
+</section>
+
+<dialog id="sheet"><div class="sheet" id="sheet-body"></div></dialog>
+
+<noscript>Crokinole Club needs JavaScript.</noscript>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

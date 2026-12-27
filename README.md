@@ -1,0 +1,53 @@
+# Crokinole Club
+
+A two-player disc-flicking game for phone browsers, with ridiculous characters. Contains swearing.
+
+## Games
+
+| Game | What it is |
+| --- | --- |
+| Crokinole | The classic: 8 discs each, 20 / 15 / 10 / 5, must hit an opposing disc |
+| Carrooka | Snooker meets carrom on a board you spin |
+| Carrooka 8 | 8-ball on the same board |
+| Knockout | All discs start in play, last colour standing, the board shrinks |
+| Black Hole | Crokinole with gravity, so shots bend |
+| Pinball | Springy pegs that light up in your colour for bonus points |
+| Curl | Curling, with guards and bending stones |
+
+Play a friend online, share one phone, or take on the computer.
+
+## Run it
+
+No build step and no dependencies. You need Node 22 or newer for the local server and tests.
+
+```bash
+npm start
+```
+
+```bash
+npm test
+```
+
+## Put it online
+
+It is a plain static site, so any https host works. With GitHub Pages: **Settings → Pages → Deploy from a branch**, then pick the branch and the root folder. On a phone, "Add to Home Screen" makes it full screen and playable offline (apart from online matches).
+
+## How online play works
+
+There is no game server. The invite code produces an encryption key and a private channel name, and both phones exchange small encrypted messages through free public MQTT relays (EMQX, HiveMQ and Mosquitto) at the same time. If one relay fails, the others carry on. The relays only ever see encrypted data.
+
+Those relays come with no uptime promise. To use your own, add `?relay=wss://your.host/mqtt` to the address. Invite links include it automatically.
+
+Physics uses only operations that give identical results in every browser, so both phones replay each shot from the same numbers. The shooter's result is final, and a phone that drops out or reloads catches up from the other.
+
+## Adding a character
+
+1. Add an entry to `DISCS` in `js/skins.js`: colours, a brow and mouth, and optional `paint` (behind the face) and `over` (in front) drawings.
+2. Add a voice with the same id in `js/lines.js`. Each needs `intro`, `great`, `bad`, `hurt`, exactly three `taunt` lines, `win` and `lose`.
+3. Run `npm test`, which checks nothing is missing.
+
+## Rules notes
+
+Carrooka's maker doesn't publish full rules or dimensions online, so the spot positions, the break line and the shorter 3 and 6 red games are this project's own interpretation. Discs are drawn slightly larger than real ones, relative to the board, to suit a phone screen.
+
+Fonts: Barlow Condensed and Lilita One, both under the SIL Open Font License (see `fonts/`).
