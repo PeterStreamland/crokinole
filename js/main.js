@@ -21,7 +21,7 @@ const click = (n, fn) => n.addEventListener('click', e => { wake(); play('tap');
 const SCREENS = ['home', 'select', 'lobby', 'match', 'result'];
 const show = id => { for (const s of SCREENS) $(s).hidden = s !== id; hush(); restage(); };
 const bare = who => who.id.replace('-alt', '');
-const actor = (who, more) => ({ id: bare(who), look: who.id.endsWith('-alt') ? 'alt' : '', wear: who.wear, ...more });
+const actor = (who, more) => ({ id: bare(who), look: who.id.endsWith('-alt') ? 'alt' : '', wear: who.wear, evil: who.evil, ...more });
 const myFit = () => ({ wear: profile.wear, die: profile.die });
 const badge = () => ({ name: profile.name, disc: profile.disc, ...myFit() });
 /** You and somebody else, for showing off outside a match. */
@@ -344,7 +344,7 @@ function paintCorners() {
     b.querySelector('b').textContent = by(fits[slot][k]).name;
   }
   stand = [0, 1].map(p => (picks[p] !== null ? actor(both[p]) : { id: 'aaron', look: 'shadow' }));
-  for (const p of [0, 1]) $(`corner${p}`).textContent = picks[p] !== null ? both[p].name : plan.kind === 'cpu' ? 'Computer' : plan.kind === 'local' ? 'Player 2' : 'Your friend';
+  for (const p of [0, 1]) $(`corner${p}`).textContent = picks[p] !== null ? titles(both)[p] : plan.kind === 'cpu' ? 'Computer' : plan.kind === 'local' ? 'Player 2' : 'Your friend';
   restage();
 }
 function lockIn() {
@@ -387,7 +387,7 @@ function startOffline() {
 }
 
 /** Character names. A mirror match needs some way to tell them apart. */
-const titles = s => [s[0].name, bare(s[0]) === bare(s[1]) ? `Evil ${s[1].name.replace(/^The /, '')}` : s[1].name];
+const titles = s => [s[0].name, s[1].evil ? `Evil ${s[1].name.replace(/^The /, '')}` : s[1].name];
 
 function launch(o, splash = true) {
   if (o.kind !== 'online') o.names = titles(o.skins);
@@ -401,7 +401,7 @@ function launch(o, splash = true) {
   for (const p of [0, 1]) {
     const n = $(`plate${p}`), s = o.skins[p];
     n.style.setProperty('--c', s.base); n.style.setProperty('--e', s.edge);
-    n.querySelector('.nm').textContent = titles(o.skins)[p];
+    const nm = n.querySelector('.nm'); nm.textContent = titles(o.skins)[p]; nm.classList.toggle('long', nm.textContent.length > 15);
     portrait(n.querySelector('canvas'), s, { lx: p ? -1 : 1 });
   }
   $('toast').hidden = true;
@@ -413,7 +413,7 @@ function launch(o, splash = true) {
   const chat = [versus(o.skins[0], o.skins[1]) ?? pick(voice(o.skins[0]).intro), pick(voice(o.skins[1]).intro)];
   if (Math.random() < 0.5) { chat[0] = pick(voice(o.skins[0]).intro); chat[1] = versus(o.skins[1], o.skins[0]) ?? chat[1]; }
   [...z.querySelectorAll('.half')].forEach((h, p) => {
-    h.querySelector('b').textContent = o.skins[p].name;
+    h.querySelector('b').textContent = titles(o.skins)[p];
     const l = h.querySelector('p'); l.textContent = chat[p]; l.style.color = tint(o.skins[p]);
   });
   scene.say(0, 1500); setTimeout(() => scene.say(1, 1500), 1500);

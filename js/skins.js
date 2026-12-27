@@ -1,6 +1,6 @@
 // The disc characters, board styles, and what it takes to unlock each one.
 
-import { disguiseById } from './silly.js';
+import { disguiseById, villain } from './silly.js';
 
 const TAU = Math.PI * 2;
 const dot = (c, x, y, r, s) => { c.fillStyle = s; c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill(); };
@@ -88,7 +88,8 @@ const PLAIN = { mouth: 'flat' };
 export function drawFace(c, r, who = PLAIN, look = {}) {
   features(c, r, who, look);
   who.over?.(c, r);
-  if (who.wear && !look.bald) { c.save(); c.scale(r, r); disguiseById(who.wear).wear(c); c.restore(); }
+  if (who.evil) { c.save(); c.scale(r, r); if (who.wear !== 'bag') villain(c); c.restore(); }
+  if (who.wear && !look.bald) { c.save(); c.scale(r, r); disguiseById(who.wear).wear(c); if (who.evil && who.wear === 'bag') villain(c); c.restore(); }
 }
 function features(c, r, who, { lx = 0, ly = 0, mood = 'calm', blink = false } = {}) {
   const ink = '#14121c', scared = mood === 'scared';
@@ -208,11 +209,13 @@ const ALTS = [
   { group: 'pale', base: '#f6ead0', edge: '#a28a58' }, { group: 'red', base: '#ee2f3c', edge: '#8a0f19' },
 ];
 
-/** Two players must never share a colour. Like any good arcade fighter, player 2 gets the alternate palette. */
+/** Two players must never share a colour. Like any good arcade fighter, player 2 gets the alternate palette.
+ *  Two of the same character makes player 2 the evil one, moustache and all. */
 export function pair(a, b) {
   const one = discById(a), two = discById(b);
+  const evil = one.id === two.id;
   const clash = g => g === one.group || CLASH[one.group]?.includes(g) || CLASH[g]?.includes(one.group);
   if (!clash(two.group)) return [one, two];
   const alt = ALTS.find(x => !clash(x.group) && x.group !== two.group);
-  return [one, { ...two, ...alt, id: `${two.id}-alt` }];
+  return [one, { ...two, ...alt, id: `${two.id}-alt`, evil }];
 }

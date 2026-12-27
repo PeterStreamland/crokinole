@@ -44,7 +44,7 @@ Physics uses only operations that give identical results in every browser, so bo
 
 1. Add an entry to `DISCS` in `js/skins.js`: colours, a brow and mouth, and optional `paint` (behind the face) and `over` (in front) drawings for their disc.
 2. Draw their full body in `BODIES` in `js/cast.js`, add a colour for their speech to `SPEECH`, and a crop position to `bust` in `js/scene.js`. Everything is drawn as shapes and turned into pixel art by `js/pixel.js`.
-3. Add where their head is to `HEADS` in `js/cast.js`, so hats fit.
+3. Add where their eyes, nose, mouth and hat line are to `HEADS` in `js/cast.js`, so disguises and the evil twin's moustache fit.
 4. Add a voice with the same id in `js/lines.js`. The top of that file says when each kind of line is used. Give everyone else a `vs` line for them too, and give the discs some `digs` at them in `js/gob.js`.
 5. Run `npm test`, which checks no lines are missing.
 
@@ -60,7 +60,7 @@ Boards live in `BOARDS` in `js/skins.js`. Some have their own peg layout, kept u
 
 ## Disguises, deaths and lip
 
-`js/silly.js` holds the disguises and the death scenes, including what unlocks each one. A disguise is one drawing around a head of radius 1, and shows on the character and their discs. A death is a drawing of its state at time 0 to 1, with a list of sound cues. Both are only for looks: each phone draws them itself from the ids swapped when players join. Deaths play underneath the live discs and never hold up a turn.
+`js/silly.js` holds the disguises and the death scenes, including what unlocks each one. A disguise is one drawing around a head of radius 1 that is told where the eyes, nose and mouth are, and shows on the character and their discs. A death is a drawing of its state at time 0 to 1, with a list of sound cues. Both are only for looks: each phone draws them itself from the ids swapped when players join. Deaths play underneath the live discs and never hold up a turn.
 
 `js/gob.js` holds everything the discs say. Bubbles disappear as soon as someone pulls back. "Gobby discs" in Settings turns them off.
 

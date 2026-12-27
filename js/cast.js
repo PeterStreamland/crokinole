@@ -1,6 +1,6 @@
 // Full-body character sprites. Each is drawn in a 120 × 172 space with feet on y = 166, facing right.
 import { pixelate } from './pixel.js';
-import { disguiseById } from './silly.js';
+import { disguiseById, villain } from './silly.js';
 
 export const W = 120, H = 172;
 export const PAD = 28;   // spare rows above the figure, for hats
@@ -235,7 +235,7 @@ const BODIES = {
     c.save(); c.translate(mx, my); c.rotate(sad ? 0.9 : -0.15); blob(c, [[-6, -3.5], [16, -11], [16, 11], [-6, 3.5]], '#f2f0ea', { soft: false }); blob(c, oval(17, 0, 3.6, 12, 10), '#e8452f'); blob(c, [[-9, -4], [-5, -4], [-5, 4], [-9, 4]], '#e8452f', { soft: false }); c.restore(); hand(c, mx + 2, my + 7, skin);
   },
 
-  chav(c, { b, talk, act, mood }) {
+  chav(c, { b, talk, act, mood, hat }) {
     const skin = '#f2a254', pink = '#f0559c', sad = mood === 'sad';
     limb(c, [[48, 122], [43, 140], [44, 157]], 15, '#7b7f92'); limb(c, [[74, 122], [80, 140], [80, 157]], 15, '#7b7f92');
     line(c, [[37, 126], [34, 142], [36, 156]], 1.8, '#f6f2ea');
@@ -248,8 +248,10 @@ const BODIES = {
     blob(c, [[40, 70 + b], [62, 65 + b], [83, 70 + b], [93, 88 + b], [94, 107 + b], [66, 111 + b], [62, 104 + b], [57, 111 + b], [30, 107 + b], [31, 88 + b]], pink);
     line(c, [[62, 68 + b], [62, 106 + b]], 1.8, '#ffe1ef'); blob(c, [[50, 67 + b], [62, 76 + b], [74, 67 + b], [68, 62 + b], [56, 62 + b]], shadeOf(pink, -0.2));
     const hx = 62, hy = 44 + b + (sad ? 3 : 0), blond = '#f2d25c';
-    blob(c, oval(hx - 4, hy - 29, 8.5, 8, 9), blond); line(c, [[hx - 11, hy - 32], [hx - 16, hy - 38]], 1.6, blond); line(c, [[hx - 2, hy - 37], [hx + 1, hy - 43]], 1.6, blond); line(c, [[hx + 4, hy - 32], [hx + 10, hy - 37]], 1.6, blond);
-    line(c, [[hx - 10, hy - 21], [hx + 3, hy - 21]], 3.4, '#ff8ec4');
+    if (!hat) {   // the bun gets squashed under anything with a lid
+      blob(c, oval(hx - 4, hy - 29, 8.5, 8, 9), blond); line(c, [[hx - 11, hy - 32], [hx - 16, hy - 38]], 1.6, blond); line(c, [[hx - 2, hy - 37], [hx + 1, hy - 43]], 1.6, blond); line(c, [[hx + 4, hy - 32], [hx + 10, hy - 37]], 1.6, blond);
+      line(c, [[hx - 10, hy - 21], [hx + 3, hy - 21]], 3.4, '#ff8ec4');
+    }
     blob(c, [[hx - 15, hy - 10], [hx, hy - 17], [hx + 14, hy - 10], [hx + 17, hy + 3], [hx + 20, hy + 13], [hx + 9, hy + 23], [hx - 6, hy + 22], [hx - 17, hy + 13], [hx - 17, hy]], skin);
     blob(c, [[hx - 17, hy], [hx - 15, hy - 13], [hx - 1, hy - 21], [hx + 13, hy - 14], [hx + 15, hy - 7], [hx, hy - 14], [hx - 12, hy - 8]], blond);
     line(c, [[hx - 9, hy - 14], [hx - 3, hy - 18]], 1, '#7a5520'); line(c, [[hx + 1, hy - 16], [hx + 2, hy - 19]], 1, '#7a5520');
@@ -278,24 +280,40 @@ const recolour = (d, k) => {
 };
 const shadow = (d, k) => { d[k] = 16; d[k + 1] = 12; d[k + 2] = 44; };
 
-// Where a disguise goes: centre and size of the skull, then of the face, and how far the head drops when sulking.
-const HEADS = { ryan: [71, 30, 16, 76, 31, 13, 5], karl: [62, 36, 19, 66, 37, 15, 3], aaron: [62, 25, 14, 67, 27, 11, 4], maureen: [60, 45, 20, 66, 52, 14, 3], lauren: [64, 37, 17, 69, 40, 12, 4], chav: [62, 42, 18, 68, 45, 14, 3] };
-function dressUp(c, id, wear, p) {
-  const D = disguiseById(wear), [x, y, r, fx, fy, fr, drop] = HEADS[id];
-  c.save(); c.translate(D.face ? fx : x, (D.face ? fy : y) + p.b + (p.mood === 'sad' ? drop : 0)); c.scale(D.face ? fr : r, D.face ? fr : r); D.wear(c); c.restore();
+// Where everybody's face is, for disguises, in pixels from the hx,hy each head is drawn around.
+// hat: middle, height of the brim and half its width. crown: top of the hair. The rest is explained in js/silly.js.
+const HEADS = {
+  ryan: { at: [72, 32], drop: 5, hat: [-1, -10, 17], crown: -20, eyes: [[1, -3, 6], [11.5, -3, 4.4]], nose: [13, 4, 5.4], lip: [7.5, 9, 8.5], edge: [13, -6], box: [-19, -23, 19, 19] },
+  karl: { at: [62, 38], drop: 3, hat: [0, -11, 17.5], crown: -23, eyes: [[-1, -3, 6], [10.4, -3, 5.4]], nose: [6, 4, 5.6], lip: [5.5, 10, 9.5], edge: [16, -6], box: [-21, -26, 22, 24] },
+  aaron: { at: [62, 28], drop: 4, hat: [0, -12, 13.5], crown: -19, eyes: [[1, -3, 5], [9.6, -3, 4.2]], nose: [11, 5, 5], lip: [6.5, 10.3, 6.5], edge: [12, -6], box: [-15, -22, 17, 21] },
+  maureen: { at: [60, 50], drop: 3, hat: [0, -13, 21], crown: -28, eyes: [[-1, 0, 6.6], [11.4, 0, 5.8]], nose: [6.6, 5, 4.8], lip: [5.5, 10, 8], edge: [15, -4], box: [-26, -30, 25, 23] },
+  lauren: { at: [64, 40], drop: 4, hat: [-1.5, -11, 17], crown: -21, eyes: [[1, -1, 5.4], [10.4, -1, 4.8]], nose: [9, 4, 4.7], lip: [6, 9.3, 7], edge: [13, -5], box: [-19, -24, 17, 20] },
+  chav: { at: [62, 44], drop: 3, hat: [-1, -12, 17], crown: -20, eyes: [[0, -1, 6.2], [11.4, -1, 5.4]], nose: [7, 6, 5.2], lip: [5.5, 11, 9], edge: [16, -4], box: [-20, -24, 22, 25] },
+};
+function dressUp(c, id, wear, p, evil) {
+  const D = disguiseById(wear), H = HEADS[id], [hx, hy] = H.at, [x, brim, half] = H.hat, top = D.sits === 'top';
+  // Sizes the head circle so the brim of a hat, half way up it, matches this head.
+  const r = half / 0.92 * (top ? 0.9 : 1), y = top ? H.crown + r * 0.9 : brim + r * 0.5, fit = ([a, b, s]) => [(a - x) / r, (b - y) / r, s / r];
+  const [x0, y0, x1, y1] = H.box, a = fit([x0, y0, 0]), b = fit([x1, y1, 0]);
+  c.save(); c.translate(hx + x, hy + y + p.b + (p.mood === 'sad' ? H.drop : 0)); c.scale(r, r);
+  const at = { eyes: H.eyes.map(fit), nose: fit(H.nose), lip: fit(H.lip), edge: fit([...H.edge, 0]), box: [a[0], a[1], b[0], b[1]] };
+  if (evil && wear !== 'bag') villain(c, at);
+  D.wear(c, at);
+  if (evil && wear === 'bag') villain(c, at);
+  c.restore();
 }
 
 const sprites = new Map();
 /** One frame. pose: idle0, idle1, talk0, talk1, win0, win1, sad0, sad1. look: '', 'alt' or 'shadow'. */
-export function sprite(id, pose = 'idle0', flip = false, look = '', wear = 'none') {
-  const key = `${id}:${pose}:${flip}:${look}:${wear}`;
+export function sprite(id, pose = 'idle0', flip = false, look = '', wear = 'none', evil = false) {
+  const key = `${id}:${pose}:${flip}:${look}:${wear}:${evil}`;
   if (!sprites.has(key)) {
-    const p = { b: /1$/.test(pose) ? 1 : 0, talk: pose === 'talk1' || pose === 'win1' ? 1 : 0, act: { win0: 0.4, win1: 1, talk1: 0.5 }[pose] ?? 0, mood: /^sad/.test(pose) ? 'sad' : 'calm', flip };
+    const p = { b: /1$/.test(pose) ? 1 : 0, talk: pose === 'talk1' || pose === 'win1' ? 1 : 0, act: { win0: 0.4, win1: 1, talk1: 0.5 }[pose] ?? 0, mood: /^sad/.test(pose) ? 'sad' : 'calm', flip, hat: !['none', 'tache', 'crown'].includes(disguiseById(wear).id) };
     sprites.set(key, pixelate(W, H + PAD, c => {
       c.translate(0, PAD);
       if (flip) { c.translate(W, 0); c.scale(-1, 1); }
       BODIES[id](c, p);
-      dressUp(c, id, wear, p);
+      dressUp(c, id, wear, p, evil);
       // One light from the upper left ties the figure together.
       c.globalCompositeOperation = 'source-atop';
       const g = c.createLinearGradient(20, 10, 105, 160);

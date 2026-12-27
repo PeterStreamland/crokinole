@@ -141,7 +141,7 @@ export function faceOf(d, skins, striker) {
 const reels = new Map();
 /** One frame of a death sequence as pixel art. r is the disc radius in page pixels, t runs 0 to 1. */
 export function deathFrame(who, kind, r, t) {
-  const D = deathById(kind), n = Math.round(D.secs * 12), f = Math.min(n - 1, Math.floor(t * n)), R = Math.round(r * 2) / 2, id = `${D.id}:${who.id}:${who.wear}:${R}:${f}`;
+  const D = deathById(kind), n = Math.round(D.secs * 12), f = Math.min(n - 1, Math.floor(t * n)), R = Math.round(r * 2) / 2, id = `${D.id}:${who.evil}:${who.id}:${who.wear}:${R}:${f}`;
   if (!reels.has(id)) {
     if (reels.size > 700) reels.clear();
     const tok = (c, x, y, { rot = 0, sx = 1, sy = sx, mood = 'calm', bald = false } = {}) => {
@@ -379,7 +379,7 @@ export class Renderer {
 
   /** Faces are drawn once per expression and direction, then stamped. */
   face(d, who, turn, mood, blink, x, y) {
-    const id = `face:${who?.id}:${who?.wear}:${d.r}:${turn}:${mood}:${blink}`, r = d.r * this.base;
+    const id = `face:${who?.evil}:${who?.id}:${who?.wear}:${d.r}:${turn}:${mood}:${blink}`, r = d.r * this.base;
     if (!this.sprites.has(id)) {
       const n = Math.ceil(r * (who?.wear && who.wear !== 'none' ? 4.2 : 2.3)) + 2, a = turn * TAU / 8;
       this.sprites.set(id, pixelate(n, n, c => { c.translate(n / 2, n / 2); drawFace(c, r * 0.92, who, { lx: Math.cos(a), ly: Math.sin(a), mood, blink }); }, { levels: 14, dither: 0.3 }));

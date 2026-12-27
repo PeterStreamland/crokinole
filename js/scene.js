@@ -104,7 +104,7 @@ export class Scene {
     this.actors.forEach((a, i) => {
       c.fillStyle = 'rgba(14,6,30,.5)'; c.fillRect(a.X + 32, a.Y + FEET - 2, 58, 3); c.fillRect(a.X + 38, a.Y + FEET + 1, 46, 1);
       const hop = frames[i] === 'win1' && !this.calm ? 3 : 0;
-      c.drawImage(sprite(a.id, frames[i], a.flip, a.look, a.wear), a.X, a.Y - PAD - hop);
+      c.drawImage(sprite(a.id, frames[i], a.flip, a.look, a.wear, a.evil), a.X, a.Y - PAD - hop);
     });
   }
 }

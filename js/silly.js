@@ -10,41 +10,59 @@ const path = (c, pts, w, col) => { c.lineCap = 'round'; c.lineJoin = 'round'; c.
 const words = (c, x, y, text, size, col = '#fff') => { c.font = `${size}px "Jersey 10", sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round'; c.lineWidth = 0.4; c.strokeStyle = INK; c.strokeText(text, x, y); c.fillStyle = col; c.fillText(text, x, y); };
 
 /**
- * wear(c): drawn with the head as a circle of radius 1 at 0,0 and the crown of the head at y = -1.
- * face: true sits on the face, so it follows the nose instead of the skull.
+ * Where the parts of a face are, in head units: the head is a circle of radius 1 at 0,0 with its crown at y = -1.
+ * eyes: [x, y, lens radius] each. nose: [x, y, r]. lip: [x, y, half the width of a moustache]. edge: [x, y] where the
+ * face ends. box: [x0, y0, x1, y1] around the whole head. This is a disc's face; js/cast.js has one per character.
  */
+const DISC = { eyes: [[-0.36, -0.12, 0.33], [0.36, -0.12, 0.33]], nose: [0, 0.16, 0.25], lip: [0, 0.47, 0.66], edge: [0.98, -0.2], box: [-0.98, -1.08, 1, 0.96] };
+
+/** wear(c, at) draws a disguise. sits: 'brow' pulls a hat down to the forehead, 'top' balances it on the crown. */
+/** The twirly moustache that marks out an evil twin. On a disc it goes higher up, because there is no nose in the way. */
+export function villain(c, { lip: [x, y, w] } = { lip: [0, 0.3, 0.62] }) {
+  const k = w * 1.2, col = '#17101c';
+  for (const s of [-1, 1]) {
+    const p = (a, b) => [x + s * a * k, y + b * k];
+    shape(c, [p(0, -0.14), p(0.3, -0.1), p(0.62, 0.06), p(0.95, -0.04), p(0.7, 0.24), p(0.34, 0.26), p(0, 0.08)], col, 0);
+    path(c, [p(0.6, 0.14), p(0.92, 0.04), p(1.1, -0.2), p(1.04, -0.46), p(0.82, -0.5), p(0.76, -0.32)], 0.13 * k / 0.74, col);
+  }
+}
+
 export const DISGUISES = [
   { id: 'none', name: 'No disguise', wear() {} },
-  { id: 'tache', name: 'Perfectly Normal Man', face: true, wear(c) {
-    for (const x of [-0.36, 0.36]) { c.beginPath(); c.arc(x, -0.12, 0.33, 0, TAU); c.lineWidth = 0.15; c.strokeStyle = INK; c.stroke(); }
-    path(c, [[-0.06, -0.14], [0.06, -0.14]], 0.14, INK); for (const x of [-1, 1]) path(c, [[x * 0.16, -0.58], [x * 0.62, -0.62]], 0.2, '#2b1a14');
-    ell(c, 0, 0.16, 0.19, 0.27, '#f0a088', 0.09); shape(c, [[0, 0.36], [0.3, 0.32], [0.66, 0.58], [0.26, 0.62], [0, 0.52], [-0.26, 0.62], [-0.66, 0.58], [-0.3, 0.32]], '#2b1a14', 0.05);
+  { id: 'tache', name: 'Perfectly Normal Man', wear(c, { eyes, nose, lip } = DISC) {
+    const [[ax, ay, ar], [bx, by, br]] = eyes, [nx, ny, nr] = nose, [lx, ly, w] = lip, mo = (x, y) => [lx + x * w, ly + y * w];
+    for (const [x, y, r] of eyes) { c.beginPath(); c.arc(x, y, r, 0, TAU); c.lineWidth = 0.15; c.strokeStyle = INK; c.stroke(); path(c, [[x - r * 0.75, y - r * 1.45], [x + r * 0.75, y - r * 1.5]], 0.19, '#2b1a14'); }
+    path(c, [[ax + ar, ay], [bx - br, by]], 0.14, INK);
+    ell(c, nx, ny, nr * 0.8, nr * 1.08, '#f0a088', 0.09); shape(c, [mo(0, -0.16), mo(0.46, -0.22), mo(1, 0.17), mo(0.4, 0.23), mo(0, 0.08), mo(-0.4, 0.23), mo(-1, 0.17), mo(-0.46, -0.22)], '#2b1a14', 0.05);
   } },
-  { id: 'cone', name: 'Traffic Cone', need: { stat: 'wins', n: 1, text: 'Win a match' }, wear(c) {
+  { id: 'cone', name: 'Traffic Cone', need: { stat: 'wins', n: 1, text: 'Win a match' }, sits: 'top', wear(c) {
     shape(c, [[-0.46, -0.66], [-0.13, -1.86], [0.13, -1.86], [0.46, -0.66]], '#ff6a1c'); shape(c, [[-0.37, -1], [-0.28, -1.32], [0.28, -1.32], [0.37, -1]], '#fff', 0); shape(c, [[-0.82, -0.52], [-0.82, -0.7], [0.82, -0.7], [0.82, -0.52]], '#e0510e');
   } },
-  { id: 'bag', name: 'Bag of Shame', need: { stat: 'losses', n: 1, text: 'Lose a match' }, wear(c) {
-    shape(c, [[-0.98, 0.94], [-0.94, -1.02], [-0.6, -0.92], [-0.3, -1.06], [0.02, -0.94], [0.36, -1.08], [0.68, -0.94], [0.96, -1.04], [1, 0.94], [0.5, 0.86], [0, 0.96], [-0.5, 0.86]], '#c99a5c');
-    for (const x of [-0.34, 0.4]) { ell(c, x, -0.1, 0.25, 0.22, '#fff', 0.1); ell(c, x + 0.05, -0.08, 0.1, 0.11, INK, 0); } path(c, [[-0.22, 0.52], [0, 0.42], [0.28, 0.54]], 0.12, INK); path(c, [[-0.8, -0.6], [-0.7, 0.4]], 0.07, '#8d6430');
+  { id: 'bag', name: 'Bag of Shame', need: { stat: 'losses', n: 1, text: 'Lose a match' }, wear(c, { eyes, lip, box } = DISC) {
+    const [x0, y0, x1, y1] = box, X = u => x0 + (x1 - x0) * u, Y = v => y0 + (y1 - y0) * v, gap = eyes[1][0] - eyes[0][0], [lx, ly, w] = lip;
+    shape(c, [[0, 0.99], [0.02, 0.03], [0.19, 0.08], [0.34, 0.01], [0.5, 0.07], [0.67, 0], [0.84, 0.07], [0.98, 0.02], [1, 0.99], [0.75, 0.95], [0.5, 1], [0.25, 0.95]].map(([u, v]) => [X(u), Y(v)]), '#c99a5c');
+    for (const [x, y] of eyes) { ell(c, x, y, gap * 0.44, gap * 0.4, '#fff', 0.09); ell(c, x + gap * 0.08, y + 0.02, gap * 0.18, gap * 0.2, INK, 0); }
+    path(c, [[lx - w * 0.55, ly + 0.12], [lx, ly], [lx + w * 0.55, ly + 0.12]], 0.12, INK); path(c, [[X(0.09), Y(0.24)], [X(0.14), Y(0.72)]], 0.07, '#8d6430');
   } },
   { id: 'pants', name: 'Pants on Head', need: { stat: 'died', n: 10, text: 'Get 10 discs knocked off' }, wear(c) {
     shape(c, [[-0.98, -0.34], [-0.86, -0.98], [-0.3, -1.3], [0.3, -1.3], [0.86, -0.98], [0.98, -0.34], [0.5, -0.44], [0.2, -0.76], [-0.2, -0.76], [-0.5, -0.44]], '#f6f2e8'); path(c, [[-0.8, -0.4], [-0.5, -0.5]], 0.1, '#d8402f'); path(c, [[0.8, -0.4], [0.5, -0.5]], 0.1, '#d8402f');
     path(c, [[0, -1.22], [0, -0.86]], 0.08, '#a9a08c'); ell(c, 0.3, -1.04, 0.14, 0.09, '#b98a3a', 0);
   } },
-  { id: 'clown', name: 'Absolute Clown', need: { stat: 'twenties', n: 5, text: 'Sink 5 twenties' }, wear(c) {
+  { id: 'clown', name: 'Absolute Clown', need: { stat: 'twenties', n: 5, text: 'Sink 5 twenties' }, wear(c, { nose: [nx, ny, nr] } = DISC) {
     for (const s of [-1, 1]) for (const [x, y, r] of [[0.86, -0.66, 0.38], [1.02, -0.28, 0.32], [0.62, -0.98, 0.32]]) ell(c, s * x, y, r, r, '#35c94e', 0.09);
-    ell(c, 0, 0.16, 0.25, 0.25, '#ff2b2b', 0.1); ell(c, -0.07, 0.08, 0.07, 0.07, '#ffd0d0', 0); shape(c, [[-0.26, -1], [0, -1.7], [0.26, -1]], '#ffd21f'); ell(c, 0, -1.72, 0.14, 0.14, '#ff2b2b', 0.08);
+    ell(c, nx, ny, nr, nr, '#ff2b2b', 0.1); ell(c, nx - nr * 0.28, ny - nr * 0.32, nr * 0.28, nr * 0.28, '#ffd0d0', 0); shape(c, [[-0.26, -1], [0, -1.7], [0.26, -1]], '#ffd21f'); ell(c, 0, -1.72, 0.14, 0.14, '#ff2b2b', 0.08);
   } },
-  { id: 'pirate', name: 'Budget Pirate', need: { stat: 'wins', n: 3, text: 'Win 3 matches' }, wear(c) {
+  { id: 'pirate', name: 'Budget Pirate', need: { stat: 'wins', n: 3, text: 'Win 3 matches' }, wear(c, { eyes: [, [ex, ey, er]], edge } = DISC) {
     shape(c, [[-1.16, -0.48], [-0.86, -0.92], [-0.52, -1.18], [0, -1.62], [0.52, -1.18], [0.86, -0.92], [1.16, -0.48], [0.5, -0.66], [0, -0.7], [-0.5, -0.66]], '#231a35'); path(c, [[-1.02, -0.54], [-0.5, -0.76], [0, -0.8], [0.5, -0.76], [1.02, -0.54]], 0.1, '#ffc92e');
     ell(c, 0, -1.14, 0.21, 0.2, '#fff', 0); ell(c, -0.08, -1.14, 0.05, 0.06, INK, 0); ell(c, 0.08, -1.14, 0.05, 0.06, INK, 0); path(c, [[-0.24, -0.92], [0.24, -0.86]], 0.08, '#fff');
-    path(c, [[-0.9, -0.42], [0.56, -0.06], [0.98, -0.2]], 0.09, INK); ell(c, 0.36, -0.1, 0.29, 0.26, INK, 0);
+    path(c, [[-0.9, -0.42], [ex, ey], edge], 0.09, INK); ell(c, ex, ey, er * 0.9, er * 0.82, INK, 0);
   } },
-  { id: 'viking', name: 'Angry Viking', need: { stat: 'ditched', n: 15, text: 'Knock off 15 discs' }, wear(c) {
+  { id: 'viking', name: 'Angry Viking', need: { stat: 'ditched', n: 15, text: 'Knock off 15 discs' }, wear(c, { eyes: [[ax], [bx]], nose: [, ny] } = DISC) {
+    const mid = (ax + bx) / 2;
     for (const s of [-1, 1]) shape(c, [[s * 0.76, -0.86], [s * 1.18, -0.98], [s * 1.26, -1.6], [s * 1.5, -1.06], [s * 1.26, -0.58], [s * 0.8, -0.5]], '#f3e6c2');
-    shape(c, [[-0.94, -0.44], [-0.84, -0.94], [-0.44, -1.28], [0, -1.38], [0.44, -1.28], [0.84, -0.94], [0.94, -0.44]], '#9aa3b8'); shape(c, [[-0.98, -0.36], [-0.98, -0.56], [0.98, -0.56], [0.98, -0.36]], '#c98a2e'); path(c, [[0, -1.32], [0, 0.06]], 0.2, '#c98a2e');
+    shape(c, [[-0.94, -0.44], [-0.84, -0.94], [-0.44, -1.28], [0, -1.38], [0.44, -1.28], [0.84, -0.94], [0.94, -0.44]], '#9aa3b8'); shape(c, [[-0.98, -0.36], [-0.98, -0.56], [0.98, -0.56], [0.98, -0.36]], '#c98a2e'); for (const [w, s] of [[0.32, INK], [0.19, '#c98a2e']]) path(c, [[0, -1.3], [mid * 0.55, -0.95], [mid, -0.5], [mid, ny - 0.1]], w, s);
   } },
-  { id: 'plunger', name: 'Plumbing Accident', need: { stat: 'win_pool8', n: 1, text: 'Win at Carrooka 8' }, wear(c) {
+  { id: 'plunger', name: 'Plumbing Accident', need: { stat: 'win_pool8', n: 1, text: 'Win at Carrooka 8' }, sits: 'top', wear(c) {
     path(c, [[0.08, -1.2], [0.24, -2]], 0.26, INK); path(c, [[0.08, -1.2], [0.24, -2]], 0.15, '#d79a4c'); shape(c, [[-0.6, -0.7], [-0.52, -1.04], [-0.2, -1.32], [0.3, -1.32], [0.56, -1.04], [0.64, -0.7]], '#d8402f'); ell(c, 0.02, -0.68, 0.66, 0.14, '#a82a1e', 0.1);
   } },
   { id: 'foil', name: 'Tin Foil Hat', need: { stat: 'winOnline', n: 1, text: 'Win an online match' }, wear(c) {

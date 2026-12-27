@@ -95,6 +95,7 @@ h2,.names b,.half b{text-shadow:3px 3px 0 var(--ink)}
 .plate canvas{width:36px;height:36px;margin-top:-4px}
 .plate.right canvas{grid-area:2/2}
 .plate .nm{grid-column:1/-1;font-size:clamp(17px,5vw,21px);line-height:19px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#fff}
+@media(max-width:480px){.nm.long{font-size:17px;letter-spacing:-.4px}}
 .plate strong{font-size:38px;line-height:30px;margin-top:-6px}
 .plate.right strong{grid-area:2/1}
 .under{display:flex;align-items:center;gap:8px;height:16px;padding:0 6px;font-size:21px;line-height:1;text-shadow:2px 2px 0 var(--ink)}
@@ -133,7 +134,7 @@ h2,.names b,.half b{text-shadow:3px 3px 0 var(--ink)}
 .half{position:absolute;top:0;bottom:0;width:50%;max-width:330px;right:50%;padding:0 8px}
 .half+.half{right:auto;left:50%}
 .half .speech{position:absolute;left:8px;right:8px;bottom:calc(100% - var(--head) + 8px)}
-.half b{position:absolute;left:0;right:0;top:calc(var(--floor) + 14px);text-align:center;font-size:min(8.6vw,11vh,52px);line-height:.85}
+.half b{position:absolute;left:10px;right:10px;top:calc(var(--floor) + 14px);text-align:center;font-size:min(8.6vw,11vh,52px);line-height:.85;text-wrap:balance}
 .half+.half .speech{animation:late 0s 1.5s both}
 @keyframes late{from{visibility:hidden}to{visibility:visible}}
 .splash i{position:absolute;left:50%;bottom:4%;transform:translateX(-50%);font-style:normal;font-size:min(26vw,120px);line-height:.8;color:var(--sun);text-shadow:5px 5px 0 var(--ink);animation:slam .35s .15s steps(5) both}
