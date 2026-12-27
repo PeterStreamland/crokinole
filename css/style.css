@@ -27,6 +27,11 @@ h2,h3,.btn,.logo,strong,.versus i,.splash i,.splash b,.corner b{font-weight:800;
 .bar h2{font-size:32px;line-height:1}
 .back{background:none;border:0;min-height:44px;padding:0 10px 0 0;color:var(--soft);font-size:19px;text-decoration:underline;text-underline-offset:4px}
 
+#home,#select,#lobby,#result{overflow:hidden auto;scrollbar-width:none}
+#home::-webkit-scrollbar,#select::-webkit-scrollbar,#lobby::-webkit-scrollbar,#result::-webkit-scrollbar{display:none}
+.btn.big,.bar,.versus,.roster,.modes,.tabs{flex:none}
+.sheet,.rounds{scrollbar-width:thin;scrollbar-color:#8f9ad8 transparent}
+
 /* Home */
 .logo{font-size:clamp(50px,17vw,92px);line-height:.8;text-transform:uppercase;transform:rotate(-4deg);margin:14px 0 6px 4px}
 .logo span{display:block;text-shadow:0 5px 0 var(--ink)}
@@ -38,8 +43,13 @@ h2,h3,.btn,.logo,strong,.versus i,.splash i,.splash b,.corner b{font-weight:800;
 .game h3{font-size:40px;line-height:.95}
 .game p{font-size:18px;max-width:22em;color:var(--soft)}
 .dots{display:flex;justify-content:center;gap:7px}
-.dots span{width:9px;height:9px;border-radius:9px;background:rgba(255,255,255,.35);transition:.2s}
-.dots .on{width:26px;background:var(--sun)}
+.dots{align-items:center;gap:0;flex:none}
+.dots button{border:0;background:none;padding:10px 4px;line-height:0}
+.dots button::before{content:"";display:inline-block;width:9px;height:9px;border-radius:9px;background:rgba(255,255,255,.35);transition:.2s}
+.dots .on::before{width:26px;background:var(--sun)}
+.dots .step{display:none;font:800 italic 22px/1 "Barlow Condensed",sans-serif;padding:8px 14px}
+.dots .step::before{content:none}
+@media(hover:hover) and (pointer:fine){.dots .step{display:block}}
 .modes{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .modes .big{grid-column:1/-1}
 .tabs{display:flex;justify-content:space-around}
@@ -50,15 +60,15 @@ h2,h3,.btn,.logo,strong,.versus i,.splash i,.splash b,.corner b{font-weight:800;
 .versus i{font-size:46px;color:var(--sun);text-shadow:0 4px 0 var(--ink);transform:rotate(-8deg);padding-right:6px}
 .corner{display:flex;flex-direction:column;align-items:center;gap:4px;transition:.2s;opacity:.55}
 .corner.on{opacity:1}
-.corner canvas{width:min(34vw,18vh,150px);aspect-ratio:1}
+.corner canvas{width:min(34vw,17vh,150px);aspect-ratio:1}
 .corner b{font-size:23px;line-height:1;text-align:center;min-height:1em}
 .roster{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
-.roster button{position:relative;border:0;padding:5px;background:var(--deep);aspect-ratio:1.25;clip-path:polygon(9px 0,100% 0,calc(100% - 9px) 100%,0 100%)}
+.roster button{position:relative;border:0;padding:5px;background:var(--deep);height:min(11vh,84px);clip-path:polygon(9px 0,100% 0,calc(100% - 9px) 100%,0 100%)}
 .roster canvas{height:100%;aspect-ratio:1;display:block;margin:auto}
-.roster .dice{grid-column:span 2;aspect-ratio:auto;font:44px/1 "Lilita One",sans-serif;color:var(--sun)}
+.roster .dice{grid-column:span 2;font:44px/1 "Lilita One",sans-serif;color:var(--sun)}
 .roster .on{background:var(--sun)}
 .roster .locked canvas{filter:brightness(0) opacity(.45)}
-.dossier{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:8px;justify-content:center}
+.dossier{flex:1 0 auto;padding:0 6px;display:flex;flex-direction:column;gap:8px;justify-content:center}
 #who-bio{font-size:18px;line-height:1.2;text-align:center;color:var(--soft)}
 #who-line{font-size:23px;line-height:1.15;text-align:center;min-height:2.3em;display:grid;place-items:center}
 #who-stats{display:grid;gap:5px}
@@ -178,10 +188,10 @@ dialog::backdrop{background:rgba(6,10,44,.66)}
 .fine{font-size:16px;color:#4c5488;line-height:1.3}
 
 /* Short phones and landscape */
-@media(max-height:700px) and (orientation:portrait){
+@media(max-height:760px){
   .logo{font-size:clamp(40px,13vw,60px);margin-top:4px}.game p{font-size:16px}.game h3{font-size:32px}.screen{gap:8px}
   .btn.big{min-height:54px;font-size:25px}.btn{min-height:46px}#who-bio{font-size:16px}#who-line{font-size:19px}.stat{font-size:15px}
-  .roster{gap:5px}.corner canvas{width:min(26vw,14vh)}.controls{flex-basis:150px}#hint{font-size:16px}.dial{height:46px}.mini .btn{min-height:40px}
+  .roster{gap:5px}.corner canvas{width:min(26vw,14vh)}.versus i{font-size:38px}.controls{flex-basis:150px}#hint{font-size:16px}.dial{height:46px}.mini .btn{min-height:40px}
 }
 @media(orientation:landscape) and (max-height:560px){
   .screen{max-width:none}
@@ -189,10 +199,10 @@ dialog::backdrop{background:rgba(6,10,44,.66)}
   .stage{grid-area:1/2/4/3;height:calc(100dvh - 20px);aspect-ratio:1;margin:0}
   .score{grid-area:1/1}.under{grid-area:2/1}.controls{grid-area:3/1;height:100%;flex:none}
   #home{display:grid;grid-template:auto 1fr auto/1.1fr 1fr;column-gap:20px}
-  .games{grid-area:1/1/4/2;margin:0}.dots{display:none}.logo{font-size:52px}.game canvas{width:min(44vh,240px)}.modes{align-content:center}
+  .games{grid-area:1/1/4/2;margin:0}.dots{grid-area:3/1;align-self:end;justify-self:center;z-index:1}.logo{font-size:52px}.game canvas{width:min(44vh,240px)}.modes{align-content:center}
   #select{display:grid;grid-template:auto 1fr auto/1fr 1.2fr;column-gap:18px}
   #select .bar{grid-column:1/-1}.roster{grid-area:2/2/4/3;grid-template-columns:repeat(4,1fr);align-content:center}
-  .corner canvas{width:18vh}.dossier{grid-column:1}#who-stats,#who-bio{display:none}#lock-in{grid-area:3/1;}
+  .corner canvas{width:18vh}.dossier{grid-column:1}#who-stats,#who-bio{display:none}#lock-in{grid-area:3/1}.roster button{height:20vh}
   .half.a{padding-bottom:42vh}.half.b{padding-top:42vh}.half canvas{width:30vh}
 }
 @media(prefers-reduced-motion:reduce){*,*::before{animation:none!important;transition:none!important}}

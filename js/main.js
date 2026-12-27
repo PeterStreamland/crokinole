@@ -50,11 +50,14 @@ function paintHome() {
 }
 function buildHome() {
   $('games').replaceChildren(...GAMES.map(g => el('div', { className: 'game' }, el('canvas'), el('h3', { textContent: g.name }), el('p', { textContent: g.tagline }))));
-  $('dots').replaceChildren(...GAMES.map(g => el('span', { className: g === game ? 'on' : '' })));
+  const go = i => $('games').scrollTo({ left: Math.max(0, Math.min(GAMES.length - 1, i)) * $('games').clientWidth, behavior: 'smooth' });
+  const dots = GAMES.map((g, i) => { const b = el('button', { className: g === game ? 'on' : '' }); b.setAttribute('aria-label', g.name); click(b, () => go(i)); return b; });
+  const step = (text, by) => { const b = el('button', { className: 'step', textContent: text }); click(b, () => go(GAMES.indexOf(game) + by)); return b; };
+  $('dots').replaceChildren(step('Previous', -1), ...dots, step('Next', 1));
   const mark = () => {
     const i = Math.max(0, Math.min(GAMES.length - 1, Math.round($('games').scrollLeft / $('games').clientWidth)));
     game = GAMES[i];
-    [...$('dots').children].forEach((d, k) => d.classList.toggle('on', k === i));
+    dots.forEach((d, k) => d.classList.toggle('on', k === i));
     if (profile.game !== game.id) { profile.game = game.id; save(); }
   };
   $('games').addEventListener('scroll', () => { if ($('games').clientWidth) mark(); }, { passive: true });
