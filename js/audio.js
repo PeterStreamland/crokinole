@@ -51,6 +51,7 @@ const S = {
   great() { [659, 880, 1175].forEach((f, i) => tone(f, 0.18, 0.25, { type: 'triangle', at: i * 0.07 })); },
   bad() { tone(260, 0.18, 0.28, { type: 'triangle', to: 150 }); },
   gob() { const f = 170 + Math.random() * 160; for (let i = 0; i < 5; i++) tone(f * (0.8 + Math.random() * 0.6), 0.045, 0.05, { type: 'square', at: i * 0.06 }); },
+  disco() { for (let i = 0; i < 8; i++) { tone(i % 2 ? 196 : 98, 0.16, 0.12, { type: 'sawtooth', at: i * 0.125 }); if (i % 2 === 0) tone(120, 0.3, 0.1, { to: 45, at: i * 0.125 }); else burst(7000, 1, 0.08, 0.05, i * 0.125); } },
   // Death scenes. Kept quiet, because somebody else is trying to aim.
   thud() { burst(180, 0.9, 0.3, 0.12); tone(95, 0.16, 0.12, { to: 55 }); },
   wobble() { for (let i = 0; i < 7; i++) tone(300 - i * 18, 0.06, 0.07, { type: 'triangle', at: i * 0.075 }); },

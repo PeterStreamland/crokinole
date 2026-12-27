@@ -135,7 +135,7 @@ export class Match {
     const seat = this.shooterSeat, n = after.note, sim = this.sim, before = this.state, shotId = sim?.shooter?.id;
     this.state = after;
     if (n) {
-      if (n.kind === 'great') play('great');
+      if (n.kind === 'great') play(after.opts?.board === 'disco' ? 'disco' : 'great');
       else if (n.kind === 'bad') { play('bad'); buzz([30, 40, 30]); }
       this.ui.react(seat, n.kind === 'great' ? 'win' : n.kind === 'bad' ? 'sad' : 'idle');
       this.ui.toast(n.text, n.kind);
@@ -255,6 +255,7 @@ export class Match {
       const a = Math.floor(Math.random() * on.length), b = (a + 1 + Math.floor(Math.random() * (on.length - 1))) % on.length, [one, two] = pick(GOB.banter);
       this.gob(on[a], one); return this.gob(on[b], two, 1, 1900);
     }
+    if (roll < 0.47 && GOB.place[this.state.opts.board]) return this.gob(on, GOB.place[this.state.opts.board]);
     if (roll < 0.62) return this.gob(on, GOB.digs[who.id.replace('-alt', '')]);
     if (roll < 0.72 && GOB.wear[who.wear]) return this.gob(on, GOB.wear[who.wear]);
     this.gob(on, GOB.aim);

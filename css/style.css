@@ -99,8 +99,8 @@ h2,.names b,.half b{text-shadow:3px 3px 0 var(--ink)}
 .plate.right strong{grid-area:2/1}
 .under{display:flex;align-items:center;gap:8px;height:16px;padding:0 6px;font-size:21px;line-height:1;text-shadow:2px 2px 0 var(--ink)}
 #tag1{margin-left:auto}
-.pips{display:flex;gap:4px}
-.pips i{width:9px;height:9px;background:var(--sun);box-shadow:0 0 0 2px var(--ink)}
+.pips{display:flex;gap:4px;max-width:47%}
+.pips i{flex:0 1 9px;width:9px;min-width:3px;height:9px;background:var(--sun);box-shadow:0 0 0 2px var(--ink)}
 .mid{background:var(--night);box-shadow:0 0 0 3px var(--ink);padding:4px 10px;min-width:92px;text-align:center;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1}
 .mid>span{font-size:29px;min-height:26px;display:flex;align-items:center;color:var(--sun)}
 .mid small{font-size:18px;color:var(--soft);white-space:nowrap}
@@ -151,8 +151,8 @@ h2,.names b,.half b{text-shadow:3px 3px 0 var(--ink)}
 /* Sheets: parchment */
 dialog{border:0;padding:0;background:none;color:var(--ink);max-width:none;width:100%;max-height:none;height:100%;margin:0;overflow:hidden}
 dialog::backdrop{background:rgba(12,6,34,.72)}
-.sheet{position:absolute;left:0;right:0;bottom:0;max-width:560px;margin:auto;max-height:88%;overflow:auto;background:var(--paper);box-shadow:inset 0 6px 0 #fff3cf,0 -4px 0 var(--ink),0 -10px 0 var(--wood),0 -14px 0 var(--ink);padding:22px 20px calc(22px + var(--bot));display:flex;flex-direction:column;gap:14px;animation:up .2s steps(5)}
-@keyframes up{from{transform:translateY(60%)}}
+.sheet{position:absolute;left:0;right:0;bottom:0;max-width:560px;margin:auto;max-height:88%;overflow:auto;background:var(--paper);box-shadow:inset 0 6px 0 #fff3cf,0 -4px 0 var(--ink),0 -10px 0 var(--wood),0 -14px 0 var(--ink);padding:22px 20px calc(22px + var(--bot));display:flex;flex-direction:column;gap:14px;animation:up .12s steps(3)}
+@keyframes up{from{transform:translateY(20px)}}
 .sheet,.rounds{scrollbar-width:thin;scrollbar-color:var(--wood) transparent}
 .sheet h2{font-size:46px;line-height:.85;text-shadow:none}
 .sheet h3{font-size:28px;line-height:1}
@@ -174,6 +174,12 @@ dialog::backdrop{background:rgba(12,6,34,.72)}
 .items .locked canvas{opacity:.55}
 .items small,.fine{color:#5a3f4e}
 .items small{font-size:18px}
+.chooser{display:grid;grid-template-columns:44px 84px 1fr 44px;gap:10px;align-items:center;text-align:left}
+.chooser canvas{width:84px;height:84px;image-rendering:auto}
+.chooser b,.chooser small{display:block;line-height:1}
+.chooser b{font-size:23px;font-weight:400}
+.chooser small{font-size:18px;color:#5a3f4e;margin-top:3px}
+.chooser .btn{padding:0;min-height:52px}
 .fine{font-size:21px;line-height:1.05}
 
 @media(max-width:380px){.mid{min-width:80px;padding:4px 5px}.score{gap:5px}}
@@ -206,3 +212,6 @@ dialog::backdrop{background:rgba(12,6,34,.72)}
   #result{display:grid;grid-template-columns:1.2fr 1fr;align-content:center}#result-stage{grid-area:2/1/7/2;height:52vh}#res-title{grid-column:1/-1;font-size:52px}
 }
 @media(prefers-reduced-motion:reduce){*,*::before{animation-duration:.01ms!important;transition:none!important}}
+/* Messages must not sit on the disc that is about to be flicked. */
+@media(max-aspect-ratio:5/4) and (max-height:760px){.toast{bottom:-46px}}
+@media(min-aspect-ratio:5/4){.toast{bottom:auto;top:6px}}

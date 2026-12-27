@@ -8,6 +8,7 @@ import { DISCS, BOARDS, pair, discById } from '../js/skins.js';
 import { VOICES, voice } from '../js/lines.js';
 import { DISGUISES, DEATHS, dress } from '../js/silly.js';
 import { GOB } from '../js/gob.js';
+import { pegsFor, LAYOUT_IDS } from '../js/games/layouts.js';
 
 const crok = gameById('crokinole'), carr = gameById('carrooka'), pool = gameById('pool8'), ko = gameById('knockout'), curl = gameById('curl');
 const disc = (id, x, y, o, k = 'd') => ({ id, x, y, r: 0.75, m: 1, o, k });
@@ -119,6 +120,44 @@ for (const g of GAMES) for (const c of [g.length.choices[0], g.length.choices.at
     assert.ok([-1, 0, 1].includes(s.winner));
   });
 }
+
+const BUMPY = LAYOUT_IDS.filter(b => b !== 'classic');
+for (const board of BUMPY) test(`${board} board: fair, clear of the starting discs, and every game finishes on it`, () => {
+  assert.ok(BOARDS.some(b => b.id === board && b.about), 'needs a matching board');
+  assert.ok(GOB.place[board].length > 1);
+  const rnd = rng(board.length * 131 + 7);
+  for (let round = 1; round <= 12; round++) {
+    const pegs = pegsFor({ round, opts: { board } });
+    for (const p of pegs) {
+      assert.ok(pegs.some(q => Math.hypot(p.x + q.x, p.y + q.y) < 0.001 && p.r === q.r), 'same from both ends');
+      assert.ok(Math.hypot(p.x, p.y) + p.r < 12 - 0.75 - 1, 'clear of the shooting line');
+      assert.ok(Math.hypot(p.x, p.y) - Math.max(p.r, 0.36) > 0.95 + 0.2, 'clear of the hole');
+    }
+    // The hole must be reachable in a straight line from somewhere on the shooting line.
+    const clear = Array.from({ length: 85 }, (_, i) => polar(12, 48 + i)).filter(s => pegs.every(p => { const t = Math.max(0, Math.min(1, 1 - (p.x * s.x + p.y * s.y) / 144)), x = s.x * (1 - t), y = s.y * (1 - t); return Math.hypot(p.x - x, p.y - y) > p.r + 0.75; }));
+    assert.ok(clear.length >= 6, `round ${round}: only ${clear.length} ways in`);
+  }
+  for (const n of ko.tokens.choices) for (const d of ko.init({ length: 1, count: n.v, board }, 0).discs) for (const p of pegsFor({ opts: { board } })) assert.ok(Math.hypot(p.x - d.x, p.y - d.y) > p.r + d.r, `knockout ${n.v}: disc on a peg`);
+  for (const g of GAMES.filter(q => q.board === 'crokinole')) {
+    let s = g.init({ length: 1, count: g.tokens.choices[0].v, board }, 0), n = 0;
+    while (s.phase !== 'over' && n++ < 200) { if (s.phase === 'roundEnd') { s = g.nextRound(s); continue; } s = g.resolve(s, setup(g, s, thinkNow(g, s, 'easy', rnd)).run()); g.hud(s); }
+    assert.equal(s.phase, 'over', g.id);
+  }
+});
+
+test('the number of discs can be changed, and games still start and finish properly', () => {
+  for (const g of GAMES.filter(q => q.tokens)) for (const { v } of g.tokens.choices) {
+    const s = g.init({ length: g.length.choices[0].v, count: v }, 0);
+    if (g.id === 'knockout') { assert.deepEqual(ko.alive(s), [v, v]); }
+    else if (g.id === 'pool8') { assert.equal(s.discs.length, v * 2 + 1); assert.deepEqual(['a', 'b'].map(k => s.discs.filter(d => d.k === k).length), [v, v]); assert.equal(new Set(s.discs.map(d => d.id)).size, v * 2 + 1); const b = s.discs.find(d => d.k === '8'); assert.ok(Math.hypot(b.x, b.y) < 1, 'the black is in the middle'); }
+    else assert.deepEqual(s.left, [v, v]);
+    for (const [i, a] of s.discs.entries()) for (const b of s.discs.slice(i + 1)) assert.ok(Math.hypot(a.x - b.x, a.y - b.y) >= a.r + b.r, `${g.id} ${v}: discs overlap`);
+    const next = g.nextRound({ ...s, history: [{ winner: 0 }] });
+    if (s.left) assert.deepEqual(next.left, [v, v]); else assert.equal(next.discs.length, s.discs.length);
+    if (g.id === 'knockout' || g.id === 'pool8') { const rnd = rng(v * 77); let q = s, n = 0; while (q.phase === 'aim' && n++ < 400) q = g.resolve(q, setup(g, q, thinkNow(g, q, 'easy', rnd)).run()); assert.notEqual(q.phase, 'aim', `${g.id} ${v}`); }
+  }
+  assert.equal(carr.init({ length: 10 }, 0).discs.filter(d => d.k === 'red').length, 10);
+});
 
 test('running out of time never breaks a game', () => {
   for (const g of GAMES) {

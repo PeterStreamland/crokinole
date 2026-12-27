@@ -4,7 +4,7 @@
 // grief: a teammate was knocked off   miss: that shot did nothing            twenty: somebody sank one
 // near: stopped next to the hole      flung: being flicked very hard         soft: being flicked very gently
 // aim: any disc, to a dawdling player ghost: the disc waiting to be flicked  banter: [one says, another replies]
-// digs: about the player's character  wear: about the player's disguise
+// digs: about the player's character  wear: about the player's disguise     place: about the board
 export const GOB = {
   hit: ['OW! My ARSE!', 'Oi! Who threw that wanker?', 'Right in the nuts!', 'You hit like a wet fart.', 'Do that again, I dare ya, dickhead.', 'My nan hits harder and she’s an urn.', 'Buy me a drink first!', 'Is that it? Pathetic.', 'I felt that in my bumhole.', 'Watch the paintwork, bellend!', 'You’ve got breath like a bin fire!', 'Get off me, you greasy twat!', 'That was my GOOD side!', 'I’ve had stiffer nudges off a yoghurt.', 'You absolute thundertit!', 'I’m telling my solicitor. He’s a coaster.', 'That’s going on my list, shitlips.', 'Piss off! This is MY spot!', 'Mate, you’ve made me do a little wee.', 'Have you tried NOT being a prick?'],
   friendly: ['I’m on YOUR TEAM, you tit!', 'Wrong one, shit-for-brains!', 'Same colour, dickhead! SAME COLOUR!', 'Oh lovely. Stabbed by me own mate.', 'Whose side are you ON, bollock-chops?', 'I trusted you, you wobbly bastard.', 'That’s going in the group chat.', 'Mind out, you clumsy tosspot!', 'Hit THEM! THEM! Jesus wept.', 'And you wonder why nobody likes you.'],
@@ -44,6 +44,14 @@ export const GOB = {
     maureen: ['Your papers are always LATE, Maureen!', 'She once asked a coffin for ID.', 'Top shelf please, Maureen. Wink wink.', 'She shortchanged me 4p, the old crook!', 'I’m over 18, you daft old bat!', 'Your sausage rolls gave me the shits.'],
     lauren: ['Oh God, she’s got the megaphone out.', 'Flick me, don’t LECTURE me!', 'I’m being objectified! I AM an object!', 'Go on, blame the board. Everyone else has.', 'She tried to unionise the ditch.', 'She’s cancelled gravity, she’s that angry.'],
     chav: ['Your tracksuit’s melting, love.', 'She smells of vape and gravy.', 'You wipe that nose or I’m OFF!', 'Banned from the swings, she is.', 'Put your fag OUT, I’m WOODEN!', 'Don’t you gob on me, you rancid cow!'],
+  },
+  place: {
+    disco: ['Who put the lights on? My bum’s GLOWING.', 'I’m too old and too wooden for this shit.', 'That peg just touched my arse to ‘Night Fever’.', 'Dance like nobody’s flicking, dickhead.'],
+    golf: ['Mind the windmill, you tit.', 'Four over par and a knob. That’s you.', 'My balls are in the pond.'],
+    pub: ['Who’s spilt that? I’m SITTING in it.', 'I’m stuck. I’m actually fucking stuck.', 'Your round, tight-arse.'],
+    pizza: ['I’m sliding about in grease here!', 'There’s pepperoni in my crack.', 'Extra cheese? That’s your FEET.'],
+    darts: ['ONE HUNDRED AND SHIIIITE!', 'Double tops? You couldn’t hit double glazing.', 'If a dart hits me I’m suing.'],
+    lavvy: ['What’s that floating? Don’t touch it.', 'Nobody flushed. NOBODY FLUSHED.', 'I’ve been in nicer toilets. In PRISON.'],
   },
   wear: {
     tache: ['Nice disguise. Still a tit.', 'I know it’s you, dickhead. We ALL know.'], cone: ['A cone. On a cone. Fitting.', 'Did you nick that pissed?'],

@@ -79,7 +79,7 @@ export const carrooka = {
   ...shared,
   id: 'carrooka', name: 'Carrooka', tint: '#35b36b',
   tagline: 'Snooker meets carrom. Pot a red, then a colour, and spin the board for your angle.',
-  length: { label: 'Reds', def: 6, choices: [{ v: 3, t: '3' }, { v: 6, t: '6' }, { v: 15, t: '15' }] },
+  length: { label: 'Reds', def: 6, choices: [{ v: 3, t: '3' }, { v: 6, t: '6' }, { v: 10, t: '10' }, { v: 15, t: '15' }] },
   help: [
     'Flick the striker to pot discs into the six pockets. After the break you always shoot from where the striker stopped.',
     'Pot a red (1 point), then a colour (yellow 2, green 3, brown 4, blue 5, pink 6, black 7). Keep alternating until you miss.',
@@ -89,7 +89,7 @@ export const carrooka = {
   ],
 
   init(opts, first) {
-    const rows = { 3: 2, 6: 3, 15: 5 }[opts.length] ?? 3;
+    const rows = { 3: 2, 6: 3, 10: 4, 15: 5 }[opts.length] ?? 3;
     let id = 1;
     const discs = triangle(rows).map(p => ({ id: id++, ...p, r: DISC_R, m: 1, o: -1, k: 'red' }));
     for (const k of COLOURS) discs.push({ id: id++, ...spotOf(k), r: DISC_R, m: 1, o: -1, k });
@@ -198,8 +198,9 @@ export const pool8 = {
   id: 'pool8', name: 'Carrooka 8', tint: '#2f7fe0',
   tagline: '8-ball on the spinning board. Clear your set, then drop the black.',
   length: { label: 'First to', def: 1, choices: [{ v: 1, t: '1 rack' }, { v: 2, t: '2 racks' }, { v: 3, t: '3 racks' }] },
+  tokens: { label: 'Discs each', def: 7, choices: [3, 4, 7].map(n => ({ v: n, t: String(n) })) },
   help: [
-    'Seven solids, seven stripes and the black. The first disc you pot decides your set.',
+    'Solids, stripes and the black, seven of each unless you change it. The first disc you pot decides your set.',
     'Hit one of your own discs first. Pot one and you shoot again from where the striker stopped.',
     'Potting the striker, hitting nothing or hitting the wrong disc first is a foul. Your opponent gets an extra shot.',
     'Clear your set, then pot the black to win the rack. Pot it early, or on a foul, and you lose the rack.',
@@ -207,10 +208,12 @@ export const pool8 = {
   ],
 
   rack(s) {
-    const kinds = ['a', 'b', 'a', 'a', '8', 'b', 'b', 'a', 'b', 'a', 'a', 'b', 'b', 'a', 'b'];
+    // Smaller sets are a four-row rack with corners missing. The black is always in the middle.
+    const kinds = { 3: [0, 'a', 'b', 'b', '8', 'a', 0, 'a', 'b', 0], 4: [0, 'a', 'b', 'b', '8', 'a', 'a', 'b', 'a', 'b'] }[s.opts.count] ?? ['a', 'b', 'a', 'a', '8', 'b', 'b', 'a', 'b', 'a', 'a', 'b', 'b', 'a', 'b'];
     let a = 1, b = 9;
-    s.discs = triangle(5).map((p, i) => {
-      const k = kinds[i];
+    const spots = triangle(kinds.length > 10 ? 5 : 4).filter((_, i) => kinds[i]), mix = kinds.filter(Boolean);
+    s.discs = spots.map((p, i) => {
+      const k = mix[i];
       return { id: k === 'a' ? a++ : k === 'b' ? b++ : 8, ...p, r: DISC_R, m: 1, o: -1, k };
     });
     s.sets = [null, null]; s.shots = 1; s.broke = false;
@@ -287,7 +290,7 @@ export const pool8 = {
 
   hud(s) {
     const t = this.target(s);
-    const left = s.sets.map(k => (k ? this.leftOf(s, k) : 7));
+    const left = s.sets.map(k => (k ? this.leftOf(s, k) : s.opts.count ?? 7));
     return {
       big: left, left: null, tags: s.sets.map(k => (k === 'a' ? 'Solids' : k === 'b' ? 'Stripes' : 'Open')),
       center: { on: t }, under: s.shots > 1 ? 'Extra shot' : s.opts.length > 1 ? `Racks ${s.match[0]} – ${s.match[1]}` : { open: 'Open table', a: 'On solids', b: 'On stripes', 8: 'On the black' }[t],

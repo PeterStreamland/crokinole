@@ -148,6 +148,55 @@ export const BOARDS = [
   { id: 'custard', name: 'Custard Cream', wood: ['#ffe9a8', '#eec468'], grain: '#c98f2c', line: '#a8651a', ditch: '#5a3410', rim: ['#d99a45', '#99601f'], felt: ['#d9a83c', '#a3731a'], need: { stat: 'twenties', n: 20, text: 'Sink 20 twenties' } },
   { id: 'lava', name: 'Vindaloo', wood: ['#5a1f16', '#2c0b08'], grain: '#ff6a1c', line: '#ffb52e', ditch: '#120302', rim: ['#c43a12', '#5e1505'], felt: ['#a63a16', '#5c1507'], need: { stat: 'win_knockout', n: 1, text: 'Win at Knockout' } },
   { id: 'gold', name: 'Tasteless Gold', wood: ['#ffe27a', '#d69a14'], grain: '#9a6400', line: '#5c3700', ditch: '#231400', rim: ['#f0b91e', '#8a5a00'], felt: ['#7a1f8f', '#45105a'], need: { stat: 'winHard', n: 3, text: 'Beat the Hard computer 3 times' } },
+
+  // Boards with their own peg layouts. The id has to match one in js/games/layouts.js.
+  // paint(c): on the wood, under the lines. glow(c, t, R): drawn live, every frame.
+  { id: 'disco', name: 'Saturday Night Disco', about: '12 pegs that dance to new spots every round', wood: ['#3a1a66', '#1a0a3a'], grain: '#120428', line: '#ffffff', ditch: '#05010d', rim: ['#c9ccda', '#5c5f78'], felt: ['#4a1c86', '#200a48'], peg: ['#ffffff', '#ff3fb4'],
+    glow(c, t, R) {
+      if (!R) return;
+      c.save(); c.beginPath(); c.arc(0, 0, R, 0, TAU); c.clip();
+      const S = 2.6, n = Math.ceil(R / S);
+      for (let x = -n; x < n; x++) for (let y = -n; y < n; y++) {
+        // Colours drift rather than flash, so it's easy on the eyes and you can still see your shot.
+        c.fillStyle = `hsl(${(x * 47 + y * 83 + t * 34) % 360},92%,${54 + 9 * Math.sin(t * 1.4 + x * 1.7 + y * 2.3)}%)`; c.globalAlpha = (x + y) & 1 ? 0.44 : 0.2; c.fillRect(x * S + 0.05, y * S + 0.05, S - 0.1, S - 0.1);
+      }
+      for (let i = 0; i < 5; i++) { const a = t * 0.5 + i * TAU / 5, d = 6 + 3 * Math.sin(t * 0.7 + i * 2); dot(c, Math.cos(a) * d, Math.sin(a) * d, 1.7, `hsla(${i * 72},100%,80%,.3)`); }
+      c.globalAlpha = 0.75; for (let i = 0; i < 26; i++) { const a = i * 2.4 + t * 0.22, d = 2 + (i * 1.7) % 10.5; dot(c, Math.cos(a) * d, Math.sin(a) * d, 0.13, '#fff'); }
+      c.globalAlpha = 0.9; c.strokeStyle = '#fff'; c.lineWidth = 0.12; for (const r of [4, 8]) if (R > 11) { c.beginPath(); c.arc(0, 0, r, 0, TAU); c.stroke(); }
+      c.restore();
+    } },
+  { id: 'golf', name: 'Crazy Golf', about: 'Four solid walls. Use the fairways or bounce off them', wood: ['#5fc04a', '#2f8f3a'], grain: '#1d6a2a', line: '#ffffff', ditch: '#1c4f8f', rim: ['#b5552e', '#6d2c14'], felt: ['#48a83e', '#1f6b2c'], peg: ['#ffffff', '#d8402f'],
+    paint(c) {
+      for (let i = 0; i < 10; i++) if (i % 2) { c.fillStyle = 'rgba(255,255,255,.1)'; c.fillRect(-13 + i * 2.6, -13, 2.6, 26); }
+      for (const [x, y, a] of [[10.6, 1.6, 0.4], [-10.6, -1.6, 0.4]]) { c.fillStyle = '#e9d08c'; c.beginPath(); c.ellipse(x, y, 1.1, 1.8, a, 0, TAU); c.fill(); }
+      c.lineCap = 'round'; for (const a of [45, 135, 225, 315]) { const k = a * Math.PI / 180; for (const [w, s] of [[1.15, '#5a2412'], [0.8, '#c4603a']]) { c.strokeStyle = s; c.lineWidth = w; c.beginPath(); c.moveTo(Math.cos(k) * 3.2, Math.sin(k) * 3.2); c.lineTo(Math.cos(k) * 7.1, Math.sin(k) * 7.1); c.stroke(); } }
+    } },
+  { id: 'pub', name: 'Sticky Pub Table', about: 'Six full pints in the way. Don’t spill them', wood: ['#9a5a2c', '#5e3014'], grain: '#2e1406', line: '#f3d9a0', ditch: '#140803', rim: ['#4a2611', '#210e05'], felt: ['#7a1f2a', '#430d14'], peg: ['#f4f0e2', '#f0a51e'], pegFill: 0.74, need: { stat: 'losses', n: 3, text: 'Lose 3 matches' },
+    paint(c) {
+      for (const [x, y, r] of [[6, 6.5, 1.3], [-7.5, 4, 1.3], [8.8, -3, 1.3], [-3.5, -8.8, 1.3], [-9.5, -4.5, 1.3], [2.2, 9.6, 1.3]]) { c.strokeStyle = 'rgba(40,14,4,.5)'; c.lineWidth = 0.22; c.beginPath(); c.arc(x, y, r, 0.4, 5.9); c.stroke(); }
+      c.fillStyle = 'rgba(240,170,40,.3)'; c.beginPath(); c.ellipse(-8.2, 7, 2.4, 1.3, 0.5, 0, TAU); c.ellipse(-6, 8.6, 0.8, 0.5, 0, 0, TAU); c.fill();
+      c.fillStyle = 'rgba(30,10,2,.7)'; c.textAlign = 'center'; c.font = '1.15px "Jersey 10", sans-serif'; c.save(); c.translate(7.4, 2.2); c.rotate(-0.35); c.fillText('KARL OWES ME £4', 0, 0); c.restore(); c.save(); c.translate(-6.2, -6); c.rotate(0.3); c.fillText('BOLLOCKS', 0, 0); c.restore();
+      dot(c, 9.6, 5.2, 0.32, '#efe9dc'); c.fillStyle = '#e8893a'; c.fillRect(9.9, 5, 0.9, 0.4);
+    } },
+  { id: 'pizza', name: 'Greasy Pizza', about: '10 fat slices of pepperoni, badly arranged', wood: ['#ffd76a', '#f0a23a'], grain: '#d9681e', line: '#a5281a', ditch: '#3a1206', rim: ['#dca05a', '#9a5a22'], felt: ['#c63a22', '#7c170c'], peg: ['#7d1710', '#cf3a26'], pegFill: 0.82, need: { stat: 'twenties', n: 10, text: 'Sink 10 twenties' },
+    paint(c) {
+      for (let i = 0; i < 26; i++) { const a = i * 2.4, d = Math.sqrt(i / 26) * 12.4; c.fillStyle = i % 3 ? 'rgba(255,244,190,.55)' : 'rgba(214,66,28,.42)'; c.beginPath(); c.ellipse(Math.cos(a) * d, Math.sin(a) * d, 1.3, 0.9, a, 0, TAU); c.fill(); }
+      for (let i = 0; i < 9; i++) { const a = i * 1.9 + 1, d = 5.4 + (i * 2.3) % 6; c.fillStyle = '#3f8f35'; c.beginPath(); c.ellipse(Math.cos(a) * d, Math.sin(a) * d, 0.62, 0.28, a * 2, 0, TAU); c.fill(); }
+      c.strokeStyle = '#c67c2e'; c.lineWidth = 0.9; c.beginPath(); c.arc(0, 0, 12.6, 0, TAU); c.stroke();
+    } },
+  { id: 'darts', name: 'Dartboard', about: '16 pegs in two rings. Properly horrible', wood: ['#efe2bd', '#d3c08e'], grain: '#a08a5a', line: '#e0a21a', ditch: '#0a0a0c', rim: ['#2a2a30', '#0c0c10'], felt: ['#1f8a4a', '#0d4a26'], peg: ['#ffffff', '#1f6dff'], pegFill: 0.72, need: { stat: 'wins', n: 4, text: 'Win 4 matches' },
+    paint(c) {
+      const band = (r0, r1, i, s) => { const a = (i * 18 - 9) * Math.PI / 180, b = a + Math.PI / 10; c.fillStyle = s; c.beginPath(); c.arc(0, 0, r1, a, b); c.arc(0, 0, r0, b, a, true); c.fill(); };
+      for (let i = 0; i < 20; i++) { if (i % 2) band(1.9, 12, i, '#26242c'); for (const [a, b] of [[7.1, 7.9], [11.1, 11.9]]) band(a, b, i, i % 2 ? '#c9282a' : '#1f8a4a'); }
+      dot(c, 0, 0, 1.9, '#1f8a4a'); dot(c, 0, 0, 1.2, '#c9282a'); c.fillStyle = '#16151b'; c.beginPath(); c.arc(0, 0, 13, 0, TAU); c.arc(0, 0, 12, 0, TAU, true); c.fill();
+    } },
+  { id: 'lavvy', name: 'The Pub Toilet', about: 'A seat down each side and something floating out front', wood: ['#eef4f6', '#cfdde2'], grain: '#a9bcc4', line: '#2f7fa8', ditch: '#22343c', rim: ['#7fa8b4', '#3f6470'], felt: ['#5fa8b8', '#2f6a78'], peg: ['#7a4a26', '#fff2d8'], pegFill: 0.6, need: { stat: 'died', n: 40, text: 'Get 40 discs knocked off' },
+    paint(c) {
+      c.strokeStyle = 'rgba(70,110,125,.4)'; c.lineWidth = 0.09; for (let i = -6; i <= 6; i++) { c.beginPath(); c.moveTo(i * 2.1, -13); c.lineTo(i * 2.1, 13); c.moveTo(-13, i * 2.1); c.lineTo(13, i * 2.1); c.stroke(); }
+      c.fillStyle = 'rgba(226,200,60,.45)'; for (const [x, y, r] of [[8.4, 6.4, 1.2], [9.7, 7.4, 0.5], [-9, -5.5, 0.9], [7.6, 8, 0.35]]) dot(c, x, y, r, 'rgba(226,200,60,.45)');
+      c.fillStyle = '#7fc0e6'; c.beginPath(); c.arc(0, 0, 3.6, 0, TAU); c.fill(); c.strokeStyle = 'rgba(255,255,255,.7)'; c.lineWidth = 0.16; c.beginPath(); c.arc(0, 0, 2.4, 0.3, 2.2); c.stroke(); c.beginPath(); c.arc(0, 0, 1.6, 3.4, 5.4); c.stroke();
+      for (const [w, s] of [[1.5, '#8a9ca4'], [1.2, '#ffffff']]) { c.strokeStyle = s; c.lineWidth = w; for (const k of [0, Math.PI]) { c.beginPath(); c.arc(0, 0, 4, k - 0.95, k + 0.95); c.stroke(); } }
+    } },
 ];
 
 export const discById = id => DISCS.find(d => d.id === id) ?? DISCS[0];

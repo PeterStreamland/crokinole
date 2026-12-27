@@ -6,7 +6,7 @@ const KEY = 'crokinole-club';
 const NAMES = ['Ace', 'Flick', 'Maple', 'Biscuit', 'Hopper', 'Peg', 'Dash', 'Moose'];
 
 const fresh = () => ({
-  name: NAMES[Math.floor(Math.random() * NAMES.length)], disc: 'ryan', board: 'maple', wear: 'none', die: 'keel', wear2: 'none', die2: 'drama',
+  name: NAMES[Math.floor(Math.random() * NAMES.length)], disc: 'ryan', board: 'maple', counts: {}, wear: 'none', die: 'keel', wear2: 'none', die2: 'drama',
   sound: true, buzz: true, faces: true, gob: true, guide: 'normal', game: 'crokinole', level: 'medium', stats: {}, seen: [],
 });
 

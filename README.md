@@ -54,6 +54,10 @@ Pull back and let go. Direction sets the aim and distance sets the power. The ai
 
 Pinch to zoom and move the board. On a desktop use the + and - buttons, the mouse wheel or the + and - keys, and drag with the right button to move it.
 
+## Boards and disc counts
+
+Boards live in `BOARDS` in `js/skins.js`. Some have their own peg layout, kept under the same id in `js/games/layouts.js`. Layouts must look the same from both ends, and the tests check that, along with every game finishing on every board. Pegs only matter in Crokinole, Knockout, Black Hole and Pinball. The board and the number of discs are chosen when setting up a game and stored in the match itself, so online both phones play on the host's choice.
+
 ## Disguises, deaths and lip
 
 `js/silly.js` holds the disguises and the death scenes, including what unlocks each one. A disguise is one drawing around a head of radius 1, and shows on the character and their discs. A death is a drawing of its state at time 0 to 1, with a list of sound cues. Both are only for looks: each phone draws them itself from the ids swapped when players join. Deaths play underneath the live discs and never hold up a turn.

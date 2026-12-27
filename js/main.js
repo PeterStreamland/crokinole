@@ -107,11 +107,13 @@ function portrait(cv, who, opts = {}) {
 let game = gameById(profile.game) ?? GAMES[0];
 
 function demoState(g) {
-  const s = g.init({ length: g.length.def }, 0);
+  const s = g.init({ length: g.length.def, board: boardById(profile.board).id }, 0);
   if (g.board === 'crokinole' && !s.discs.length) {
     [[2.4, 200, 0], [5.4, 330, 1], [6.3, 75, 0], [9.6, 250, 1], [9.3, 25, 0], [5.6, 140, 1], [3, 40, 1]].forEach(([r, a, o], i) =>
       s.discs.push({ id: i + 1, x: r * Math.cos(a * Math.PI / 180), y: r * Math.sin(a * Math.PI / 180), r: 0.75, m: 1, o, k: 'd' }));
-    if (s.bump) s.bump = [0, -1, 1, 1, -1, 0, 0, -1];
+    const hit = d => g.world(s).pegs.some(p => Math.hypot(p.x - d.x, p.y - d.y) < p.r + d.r);
+    s.discs = s.discs.filter(d => !hit(d));
+    if (s.bump) s.bump = s.bump.map((_, i) => [0, -1, 1, 1, -1, 0, 0, -1][i % 8]);
   }
   return s;
 }
@@ -206,14 +208,14 @@ function lockerSheet() {
     if (!open) n.append(el('small', { textContent: `${b.need.text} (${Math.min(statValue(b.need.stat), b.need.n)}/${b.need.n})` }));
     click(n, () => { if (!open) return; profile[key] = b.id; save(); paintHome(); restage(); lockerSheet(); });
     grid.append(n);
-    if (shelf === 'board') { const r = new Renderer(cv); r.calm = true; jobs.push([0, () => { r.setGame(GAMES[0], b); r.draw({ state: GAMES[0].init({ length: 1 }, 0), discs: [], skins: pair('ryan', 'karl') }, 0); }]); }
+    if (shelf === 'board') { jobs.push([0, () => boardShot(cv, GAMES[0], b)]); if (b.about && open) n.append(el('small', { textContent: b.about })); }
     else if (shelf === 'wear') jobs.push([0, () => portrait(cv, { ...me, wear: b.id })]);
     else jobs.push([1, () => reel(cv, me, b.id, 13)]);
   }
   const at = $('sheet-body').scrollTop;
   openSheet(el('h2', { textContent: 'Locker' }),
     seg(null, [{ v: 'wear', t: 'Disguises' }, { v: 'die', t: 'Deaths' }, { v: 'board', t: 'Boards' }], shelf, v => { shelf = v; $('sheet-body').scrollTop = 0; lockerSheet(); }),
-    el('p', { className: 'fine', textContent: shelf === 'die' ? 'What your discs do when they get knocked off. It never holds up the next shot.' : shelf === 'wear' ? 'Worn by you and all your discs.' : 'Wins count against the computer or online.' }),
+    el('p', { className: 'fine', textContent: shelf === 'die' ? 'What your discs do when they get knocked off. It never holds up the next shot.' : shelf === 'wear' ? 'Worn by you and all your discs.' : 'You can also change board when you set up a game. Online, the host picks. Wins count against the computer or online.' }),
     grid,
     el('p', { className: 'fine', textContent: `${statValue('wins')} wins, ${statValue('twenties')} twenties, ${statValue('ditched')} discs knocked off, ${statValue('died')} lost, ${statValue('played')} matches.` }),
     button('Done', 'yellow', closeSheet));
@@ -226,11 +228,29 @@ function lockerSheet() {
 // Set-up -----------------------------------------------------------------
 let plan = null;       // { kind, g, length, level, guide }
 
+/** Draws an empty board in a small canvas. */
+function boardShot(cv, g, b) {
+  const r = new Renderer(cv); r.calm = true; r.setGame(g, b);
+  r.draw({ state: g.init({ length: g.length.def, board: b.id }, 0), discs: [], skins: pair('ryan', 'karl') }, 0);
+}
+/** What a board does in this game. Pegs only exist in some of them. */
+const pegNote = (g, b) => (!b.about ? 'Normal pegs' : g.board === 'carrooka' || g.id === 'curl' ? 'Just for looks here, this game has no pegs' : b.about);
+function boardPicker(g) {
+  const open = BOARDS.filter(unlocked), cv = el('canvas'), name = el('b'), note = el('small');
+  const paint = () => { const b = boardById(plan.board); name.textContent = b.name; note.textContent = pegNote(g, b); if (cv.isConnected) boardShot(cv, g, b); };
+  const step = n => () => { plan.board = profile.board = open[(open.findIndex(b => b.id === plan.board) + n + open.length) % open.length].id; save(); paint(); paintHome(); };
+  const less = button('<', '', step(-1)), more = button('>', '', step(1));
+  less.setAttribute('aria-label', 'Previous board'); more.setAttribute('aria-label', 'Next board');
+  paint(); requestAnimationFrame(paint);
+  return el('div', { className: 'row' }, el('h3', { textContent: `Board (${open.length} of ${BOARDS.length} unlocked)` }), el('div', { className: 'chooser' }, less, cv, el('div', {}, name, note), more));
+}
 function setupSheet(kind) {
   const g = game;
-  plan = { kind, g, length: g.length.def, level: profile.level, guide: profile.guide };
+  plan = { kind, g, length: g.length.def, count: g.tokens?.choices.some(c => c.v === profile.counts?.[g.id]) ? profile.counts[g.id] : g.tokens?.def, board: unlocked(boardById(profile.board)) ? boardById(profile.board).id : BOARDS[0].id, level: profile.level, guide: profile.guide };
   const parts = [el('h2', { textContent: g.name }),
     seg(g.length.label, g.length.choices, plan.length, v => { plan.length = v; })];
+  if (g.tokens) parts.push(seg(g.tokens.label, g.tokens.choices, plan.count, v => { plan.count = v; profile.counts = { ...profile.counts, [g.id]: v }; save(); }));
+  parts.push(boardPicker(g));
   if (kind === 'cpu') parts.push(seg('Computer', Object.entries(LEVELS).map(([v, l]) => ({ v, t: l.name })), plan.level, v => { plan.level = profile.level = v; save(); }));
   parts.push(seg('Aiming line', GUIDES, plan.guide, v => { plan.guide = profile.guide = v; save(); }));
   parts.push(button(kind === 'host' ? 'Create match' : 'Choose characters', 'yellow big', () => { closeSheet(); openSelect(); }));
@@ -361,8 +381,8 @@ let current = null, link = null, view = null;
 
 function startOffline() {
   if ($('select').hidden) return;
-  const { g, kind, length, level, guide } = plan;
-  const state = g.init({ length }, Math.random() < 0.5 ? 0 : 1);
+  const { g, kind, length, count, board, level, guide } = plan;
+  const state = g.init({ length, count, board }, Math.random() < 0.5 ? 0 : 1);
   launch({ g, state, kind, me: 0, level, guideMode: guide, skins: dressed() });
 }
 
@@ -377,7 +397,7 @@ function launch(o, splash = true) {
   document.body.classList.toggle('splashing', splash);
   show('match');
   if (!view) { view = new Renderer($('board')); view.sfx = play; }
-  view.setGame(o.g, boardById(profile.board));
+  view.setGame(o.g, boardById(o.state.opts.board));
   for (const p of [0, 1]) {
     const n = $(`plate${p}`), s = o.skins[p];
     n.style.setProperty('--c', s.base); n.style.setProperty('--e', s.edge);
@@ -544,9 +564,9 @@ const inviteUrl = () => { const r = customRelay(); return `${location.origin}${l
 
 function hostStart() {
   wantRematch = theyWant = false;
-  const cfg = { mode: plan.g.id, length: plan.length, guide: plan.guide };
+  const cfg = { mode: plan.g.id, length: plan.length, count: plan.count, board: plan.board, guide: plan.guide };
   const first = link.cfg ? 1 - link.state.first : Math.random() < 0.5 ? 0 : 1;
-  const state = plan.g.init({ length: plan.length }, first);
+  const state = plan.g.init({ length: plan.length, count: plan.count, board: plan.board }, first);
   link.begin(cfg, state);
   begin(cfg, state, true);
 }
@@ -565,7 +585,7 @@ function rejoin() {
   openSheet(el('h2', { textContent: 'Match in progress' }), el('p', { textContent: `You were playing ${gameById(s.cfg.mode).name} with ${s.peer.name}.` }),
     button('Get back in', 'yellow big', () => {
       onSheetClose = null;
-      plan = { kind: s.role, g: gameById(s.cfg.mode), length: s.cfg.length, guide: s.cfg.guide };
+      plan = { kind: s.role, g: gameById(s.cfg.mode), length: s.cfg.length, count: s.cfg.count, board: s.cfg.board, guide: s.cfg.guide };
       link = Online.resume(s, badge(), { ...handlers });
       link.open(); begin(s.cfg, s.state, false);
     }), button('Forget it', '', closeSheet));

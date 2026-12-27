@@ -1,8 +1,8 @@
 // Classic crokinole plus the three variations that share its shoot-from-the-line format.
 import { DISC_R, other, clone, polar, seatDeg, Q, settle, overlaps } from './common.js';
+import { pegsFor } from './layouts.js';
 
 export const RINGS = { hole: 0.83, fifteen: 4, ten: 8, line: 12, edge: 13 };
-const PEG_R = 0.2;
 
 const len = d => Math.sqrt(d.x * d.x + d.y * d.y);
 
@@ -12,11 +12,9 @@ export function ringValue(d) {
   return far < RINGS.fifteen ? 15 : far < RINGS.ten ? 10 : far < RINGS.line ? 5 : 0;
 }
 
-const pegRing = (r, e, kick = 0) =>
-  Array.from({ length: 8 }, (_, i) => ({ ...polar(4, 22.5 + 45 * i), r, e, kick }));
-
 function make(cfg) {
-  const pegs = cfg.pegs === 'none' ? [] : cfg.pegs === 'bumper' ? pegRing(0.36, 1.1, 46) : pegRing(PEG_R, 0.62);
+  const pegs = s => (cfg.pegs === 'none' ? [] : pegsFor(s, cfg.pegs)), size = s => s.opts.count ?? cfg.count;
+  const unlit = s => (cfg.pegs === 'bumper' ? Array(pegs(s).length).fill(-1) : null);
   const hole = { x: 0, y: 0, r: cfg.holeR ?? RINGS.hole, vc: cfg.vc ?? 17, sure: 0 };
 
   const g = {
@@ -27,16 +25,17 @@ function make(cfg) {
     ringValue,
 
     init(opts, first) {
+      const n = size({ opts });
       return {
         mode: cfg.id, opts, first, turn: first, round: 1, phase: 'aim', nextId: 1,
-        discs: [], left: [cfg.count, cfg.count], twenties: [0, 0], match: [0, 0],
-        bump: cfg.pegs === 'bumper' ? Array(8).fill(-1) : null,
+        discs: [], left: [n, n], twenties: [0, 0], match: [0, 0],
+        bump: unlit({ opts, round: 1 }),
         winner: null, note: null, history: [],
       };
     },
 
-    world: () => ({
-      friction: cfg.friction ?? 30, bounce: 0.86, pegs, holes: cfg.noHole ? [] : [hole],
+    world: s => ({
+      friction: cfg.friction ?? 30, bounce: 0.86, pegs: pegs(s), holes: cfg.noHole ? [] : [hole],
       edge: RINGS.edge, rail: 0, railE: 0, pull: cfg.pull ?? 0, horizon: 1.25, curl: 6.5, vmax: 140,
     }),
 
@@ -130,8 +129,9 @@ function make(cfg) {
       s.first = cfg.score === 'curl' && last.winner >= 0 ? last.winner : other(s.first);
       Object.assign(s, {
         turn: s.first, round: s.round + 1, phase: 'aim', discs: [], note: null,
-        left: [cfg.count, cfg.count], twenties: [0, 0], bump: s.bump && Array(8).fill(-1),
+        left: [size(s), size(s)], twenties: [0, 0],
       });
+      s.bump = unlit(s);
       return s;
     },
 
@@ -176,6 +176,7 @@ function make(cfg) {
   return g;
 }
 
+const each = (list, def, what = 'Discs each') => ({ label: what, def, choices: list.map(n => ({ v: n, t: String(n) })) });
 const rounds = (list, def, unit = 'round') => ({
   label: unit === 'end' ? 'Ends' : 'Rounds', def, choices: list.map(n => ({ v: n, t: String(n) })),
 });
@@ -183,9 +184,9 @@ const rounds = (list, def, unit = 'round') => ({
 export const crokinole = make({
   id: 'crokinole', name: 'Crokinole', count: 8, tint: '#e9b872',
   tagline: 'The Canadian classic. Sink the 20, hide behind the pegs, clear them out.',
-  length: rounds([1, 2, 4], 2),
+  length: rounds([1, 2, 4], 2), tokens: each([4, 6, 8, 12], 8),
   help: [
-    'Take turns flicking 8 discs each from your quarter of the outer line.',
+    'Take turns flicking your discs, 8 each unless you change it, from your quarter of the outer line.',
     'If your opponent has a disc on the board, you must hit one. Miss and your disc comes off, along with any of your own that you bumped.',
     'If they have none, your disc (or one it hits) must finish touching or inside the 15 circle.',
     'Drop a disc in the centre hole for 20. Otherwise rings score 15, 10 and 5. A disc on a line takes the lower score, and one touching the outer line is out.',
@@ -196,7 +197,7 @@ export const crokinole = make({
 export const blackhole = make({
   id: 'blackhole', name: 'Black Hole', count: 8, tint: '#8f6bff', pull: 17, vc: 21, holeR: 0.95,
   tagline: 'The centre pulls. Bend shots around the pegs and don’t feed it their discs.',
-  length: rounds([1, 2, 4], 2),
+  length: rounds([1, 2, 4], 2), tokens: each([4, 6, 8, 12], 8),
   help: [
     'Crokinole scoring and hitting rules, but the centre has gravity.',
     'Every moving disc curves towards the middle, and slow discs bend the most. The guide line shows the curve for your current power.',
@@ -207,9 +208,9 @@ export const blackhole = make({
 export const pinball = make({
   id: 'pinball', name: 'Pinball', count: 8, tint: '#ff4f8b', pegs: 'bumper',
   tagline: 'Springy bumpers. Light them in your colour for bonus points.',
-  length: rounds([1, 2, 4], 2),
+  length: rounds([1, 2, 4], 2), tokens: each([4, 6, 8, 12], 8),
   help: [
-    'Crokinole scoring and hitting rules, but the eight pegs are springy bumpers that fire discs away.',
+    'Crokinole scoring and hitting rules, but the pegs are springy bumpers that fire discs away.',
     'A bumper lights up in the colour of the last disc to touch it on a valid shot.',
     'Every bumper in your colour at the end of the round is worth 5 points, so they are always worth stealing back.',
   ],
@@ -219,11 +220,11 @@ export const curl = make({
   id: 'curl', name: 'Curl', count: 6, tint: '#58c4f0', pegs: 'none', noHole: true, free: true, spin: true,
   friction: 27, score: 'curl', roundName: 'End',
   tagline: 'Curling on a crokinole board. Set guards, bend round them, own the button.',
-  length: rounds([2, 4, 6], 2, 'end'),
+  length: rounds([2, 4, 6], 2, 'end'), tokens: each([4, 6, 8], 6, 'Stones each'),
   help: [
-    'No pegs and no hole, just six stones each and a button in the middle.',
+    'No pegs and no hole, just your stones and a button in the middle.',
     'You never have to hit anything, so you can place guards. Set the spin to bend a stone left or right.',
-    'When all twelve are thrown, only the side with the closest stone scores: 1 point for each stone nearer than the opponent’s best.',
+    'When they’re all thrown, only the side with the closest stone scores: 1 point for each stone nearer than the opponent’s best.',
     'Whoever scores goes first in the next end, which hands the other side the last stone. Ties go to an extra end.',
   ],
 });

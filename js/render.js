@@ -51,6 +51,7 @@ function paintBoard(g, skin, size) {
     c.fillStyle = radial(c, 12.6, 13.6, '#000', skin.ditch); circle(c, 13.55); c.fill();
     c.fillStyle = radial(c, 1, 13, ...skin.wood); circle(c, RINGS.edge); c.fill();
     grain(c, RINGS.edge, skin.grain, 5);
+    if (skin.paint && g.id !== 'curl') { c.save(); circle(c, RINGS.edge); c.clip(); skin.paint(c); c.restore(); }
     c.strokeStyle = skin.line;
     if (g.pull) {
       c.fillStyle = radial(c, 0.5, 7, 'rgba(40,10,90,.85)', 'rgba(40,10,90,0)'); circle(c, 7); c.fill();
@@ -64,7 +65,7 @@ function paintBoard(g, skin, size) {
       c.lineWidth = 0.09;
       for (const a of [45, 135, 225, 315]) { const p = polar(RINGS.ten, a), q = polar(RINGS.line, a); c.beginPath(); c.moveTo(p.x, p.y); c.lineTo(q.x, q.y); c.stroke(); }
       if (g.id !== 'knockout') {
-        c.fillStyle = skin.line; c.globalAlpha = 0.55; c.textAlign = 'center'; c.textBaseline = 'middle';
+        c.fillStyle = skin.line; c.globalAlpha = skin.paint ? 0.85 : 0.55; c.textAlign = 'center'; c.textBaseline = 'middle';
         for (const a of [90, 270]) for (const [r, t] of [[10, '5'], [6, '10'], [2.7, '15']]) {
           c.save(); c.rotate((a - 90) * Math.PI / 180); c.translate(0, r); c.font = '1.05px "Lilita One", sans-serif'; c.fillText(t, 0, 0); c.restore();
         }
@@ -399,10 +400,11 @@ export class Renderer {
   /** Centre hole, pegs and mode-specific surface marks. Runs in board space. */
   under(c, { state, skins }) {
     const g = this.g;
+    this.skin.glow?.(c, this.calm ? 2 : this.now, g.board === 'crokinole' ? (g.id === 'curl' ? 0 : RINGS.edge) : BOARD.breakR);
     if (g.board !== 'crokinole') return;
     const w = g.world(state);
     if (g.id === 'knockout') {
-      const e = edgeAt(state.turns);
+      const e = edgeAt(state);
       if (e < 13) {
         c.fillStyle = 'rgba(10,6,4,.78)'; c.beginPath(); c.arc(0, 0, 13.02, 0, TAU); c.arc(0, 0, e, 0, TAU, true); c.fill();
         c.strokeStyle = '#ff7a3c'; c.lineWidth = 0.18; circle(c, e); c.stroke();
@@ -429,9 +431,10 @@ export class Renderer {
         c.fillStyle = '#fff'; circle(c, p.r * 0.5, p.x, p.y); c.fill();
         if (o >= 0) { c.strokeStyle = '#fff'; c.lineWidth = 0.1; circle(c, p.r + 0.18, p.x, p.y); c.stroke(); }
       } else {
-        c.fillStyle = 'rgba(0,0,0,.4)'; circle(c, p.r + 0.1, p.x, p.y); c.fill();
-        c.fillStyle = '#e9e4da'; circle(c, p.r + 0.02, p.x, p.y); c.fill();
-        c.fillStyle = '#8d8778'; circle(c, p.r * 0.5, p.x, p.y); c.fill();
+        c.fillStyle = 'rgba(0,0,0,.4)'; circle(c, p.r + 0.12, p.x, p.y); c.fill();
+        const [rim, mid] = this.skin.peg ?? ['#e9e4da', '#8d8778'];
+        c.fillStyle = rim; circle(c, p.r + 0.02, p.x, p.y); c.fill();
+        c.fillStyle = mid; circle(c, p.r * (this.skin.pegFill ?? 0.5), p.x, p.y); c.fill();
       }
     });
   }
