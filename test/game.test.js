@@ -143,3 +143,12 @@ test('every character has a full script and nobody clashes', () => {
   assert.equal(discById('nobody').id, DISCS[0].id);
   assert.equal(new Set(BOARDS.map(b => b.id)).size, BOARDS.length);
 });
+
+test('pulling back: gentle at first, full at the end, never quite steady', async () => {
+  const { pullPower, pullLength, sway, DEAD, REACH } = await import('../js/aim.js');
+  assert.equal(pullPower(DEAD), 0); assert.equal(pullPower(REACH), 1); assert.equal(pullPower(REACH * 3), 1);
+  for (const p of [0.1, 0.4, 0.9]) assert.ok(Math.abs(pullPower(pullLength(p)) - p) < 1e-9);
+  const worst = (p, from, to) => { let m = 0; for (let t = from; t < to; t += 0.01) m = Math.max(m, Math.abs(sway(p, t, 1).a)); return m; };
+  assert.ok(worst(0.9, 0.3, 3) > worst(0.2, 0.3, 3), 'harder pulls shake more');
+  assert.ok(worst(0.3, 3, 6) > worst(0.3, 0.3, 1.4), 'dithering shakes more');
+});

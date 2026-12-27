@@ -114,20 +114,14 @@ h2,h3,.btn,.logo,strong,.versus i,.splash i,.splash b,.corner b{font-weight:800;
 .toast{position:absolute;bottom:4px;left:50%;transform:translateX(-50%);background:var(--ink);padding:7px 20px;font-size:19px;line-height:1.15;text-align:center;width:max-content;max-width:92%;clip-path:polygon(10px 0,100% 0,calc(100% - 10px) 100%,0 100%);pointer-events:none;z-index:3}
 .toast.great{background:var(--sun);color:var(--ink)}
 .toast.bad{background:var(--red)}
-.controls{flex:0 0 clamp(168px,27vh,232px);display:grid;grid-template-columns:1fr 112px;gap:12px;padding:0 6px}
+.controls{flex:0 0 auto;padding:0 6px}
 .left{display:flex;flex-direction:column;gap:8px;justify-content:flex-end}
-#hint{flex:1;font-size:18px;line-height:1.2;display:flex;align-items:center;color:var(--soft)}
-.dial{position:relative;height:56px;touch-action:none;cursor:ew-resize;background:var(--deep);overflow:hidden;display:grid;place-items:center;
-  background-image:linear-gradient(90deg,var(--deep),transparent 30% 70%,var(--deep)),repeating-linear-gradient(90deg,rgba(255,255,255,.55) 0 2px,transparent 2px 12px);background-position:0 0,var(--x,0) 0}
-.dial::after{content:"";position:absolute;left:50%;top:0;bottom:0;width:3px;margin-left:-1px;background:var(--sun)}
-.dial span{position:absolute;left:8px;top:4px;font-size:14px;line-height:1;background:var(--deep);padding:2px 5px}
+#hint{min-height:2.4em;font-size:18px;line-height:1.2;display:flex;align-items:center;color:var(--soft)}
+.slide{--x:.5;position:relative;height:56px;touch-action:none;cursor:ew-resize;background:linear-gradient(var(--deep),var(--deep)) 0 50%/100% 14px no-repeat}
+.slide i{position:absolute;top:0;left:calc(var(--x)*(100% - 56px));width:56px;height:56px;pointer-events:none}
+.slide canvas{width:100%;height:100%;display:block}
 .mini{display:grid;grid-template-columns:auto 1fr;gap:8px}
-.pad{--p:0;position:relative;touch-action:none;cursor:grab;background:var(--ink);clip-path:polygon(0 0,100% 0,calc(100% - 14px) 100%,14px 100%);overflow:hidden}
-.pad .fill{position:absolute;inset:0;background:linear-gradient(#37d66b,var(--sun) 50%,var(--red));clip-path:inset(0 0 calc((1 - var(--p))*100%) 0)}
-.pad .knob{position:absolute;left:50%;width:66px;height:66px;margin-left:-33px;top:calc(4px + var(--p)*(100% - 74px));pointer-events:none}
-.pad .knob canvas{width:100%;height:100%;display:block}
-.pad .pull{position:absolute;left:0;right:0;bottom:12px;text-align:center;font-weight:800;font-style:italic;font-size:25px;line-height:1;opacity:calc(1 - var(--p)*3)}
-.off .pad,.off .dial,.off .seg{opacity:.35;pointer-events:none}
+.off .slide,.off .seg{opacity:.35;pointer-events:none}
 .seg{display:flex;gap:4px}
 .seg button{flex:1;border:0;min-height:46px;background:var(--deep);font-size:18px;line-height:1;padding:4px 6px}
 .seg .on{background:var(--sun);color:var(--ink)}
@@ -191,7 +185,7 @@ dialog::backdrop{background:rgba(6,10,44,.66)}
 @media(max-height:760px){
   .logo{font-size:clamp(40px,13vw,60px);margin-top:4px}.game p{font-size:16px}.game h3{font-size:32px}.screen{gap:8px}
   .btn.big{min-height:54px;font-size:25px}.btn{min-height:46px}#who-bio{font-size:16px}#who-line{font-size:19px}.stat{font-size:15px}
-  .roster{gap:5px}.corner canvas{width:min(26vw,14vh)}.versus i{font-size:38px}.controls{flex-basis:150px}#hint{font-size:16px}.dial{height:46px}.mini .btn{min-height:40px}
+  .roster{gap:5px}.corner canvas{width:min(26vw,14vh)}.versus i{font-size:38px}#hint{font-size:16px}.mini .btn{min-height:40px}
 }
 @media(orientation:landscape) and (max-height:560px){
   .screen{max-width:none}

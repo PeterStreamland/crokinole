@@ -218,6 +218,7 @@ export class Renderer {
     const all = scene.ghost ? [...discs, scene.ghost] : discs;
     c.fillStyle = 'rgba(0,0,0,.34)';
     for (const d of all) { const [x, y] = this.toScreen(d.x, d.y); circle(c, d.r * scale, x + scale * 0.13, y + scale * 0.24); c.fill(); }
+    if (scene.pull) this.drawPull(c, scene.pull);
     for (const d of all) this.drawAt(d, skins, striker);
     if (scene.faces) this.drawFaces(all, scene);
 
@@ -332,6 +333,19 @@ export class Renderer {
         c.fillStyle = '#8d8778'; circle(c, p.r * 0.5, p.x, p.y); c.fill();
       }
     });
+  }
+
+  /** The band stretched behind the disc, and a ring that fills with power. */
+  drawPull(c, { x, y, r, a, p }) {
+    const [px, py] = this.toScreen(x, y), s = this.scale, d = a + this.rot + Math.PI, R = r * s, l = R + (0.5 + p * 4.2) * s;
+    const col = `hsl(${130 - 130 * Math.min(1, p * 1.15)} 90% 52%)`;
+    c.save(); c.translate(px, py); c.rotate(d);
+    c.fillStyle = col; c.globalAlpha = 0.85;
+    c.beginPath(); c.moveTo(0, -R * 0.95); c.lineTo(l, -R * 0.16); c.lineTo(l, R * 0.16); c.lineTo(0, R * 0.95); c.fill();
+    c.globalAlpha = 1; circle(c, R * 0.42, l, 0); c.fill(); c.lineWidth = 2; c.strokeStyle = '#fff'; c.stroke();
+    c.lineCap = 'butt'; c.lineWidth = Math.max(5, s * 0.42); c.strokeStyle = 'rgba(8,12,50,.75)'; circle(c, R + s * 0.42); c.stroke();
+    c.strokeStyle = col; c.beginPath(); c.arc(0, 0, R + s * 0.42, 0, TAU * p); c.stroke();
+    c.restore();
   }
 
   over(c, { arc }) {

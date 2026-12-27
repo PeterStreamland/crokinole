@@ -97,12 +97,12 @@ function seg(label, choices, value, onPick) {
   }
   return label ? el('div', { className: 'row' }, el('h3', { textContent: label }), box) : box;
 }
-const GUIDES = [{ v: 'full', t: 'Full' }, { v: 'short', t: 'Short' }, { v: 'off', t: 'Off' }];
+const GUIDES = [{ v: 'normal', t: 'Normal' }, { v: 'long', t: 'Long' }, { v: 'off', t: 'Off' }];
 
 function rulesSheet(g) {
   openSheet(el('h2', { textContent: g.name }), el('ul', {}, ...g.help.map(t => el('li', { textContent: t }))),
     el('h3', { textContent: 'Controls' }),
-    el('p', { textContent: 'Drag on the board to aim, or tap where you want to go. Pull the power pad down and let go to flick. Slide back to the top to cancel.' }),
+    el('p', { textContent: 'Pull back from your disc and let go. The direction you pull sets the aim and the distance sets the power. Your hand wobbles, more so if you pull hard or dither, so pick your moment. Push back to the start to cancel.' }),
     button('Got it', 'yellow', closeSheet));
 }
 function settingsSheet() {
@@ -294,9 +294,9 @@ function launch(o, splash = true) {
 
 let toastTimer; const sayTimer = [];
 const HINTS = {
-  arc: 'Slide your disc along the line, aim, then pull the pad down and let go.',
-  fixed: 'Aim, then pull the pad. Drag the wooden rim to spin the board.',
-  pick: 'Tap one of your discs, aim, then pull the pad and let go.',
+  arc: 'Slide your disc into place, then pull back on the board and let go.',
+  fixed: 'Pull back on the board and let go. Drag the wooden rim to spin it.',
+  pick: 'Pull back from one of your discs and let go.',
 };
 const ui = {
   hud(m) {
@@ -323,7 +323,9 @@ const ui = {
     const who = m.names[m.state.turn];
     $('hint').textContent = !playing ? '' : mine ? (m.kind === 'local' ? `${who}: ` : '') + HINTS[place]
       : m.kind === 'cpu' ? 'The computer is thinking. Probably.' : `Waiting for ${who} to flick.`;
-    portrait($('pad').querySelector('canvas'), m.skins[mine || m.kind === 'local' ? m.state.turn : m.me]);
+    $('slide').hidden = m.g.id === 'knockout';
+    $('slide').style.visibility = place && place !== 'arc' ? 'hidden' : '';
+    if (place === 'arc') portrait($('slide').querySelector('canvas'), m.skins[mine || m.kind === 'local' ? m.state.turn : m.me]);
     if (m.g.spin) drawSpin(m);
     ui.clock(m);
   },
@@ -343,7 +345,7 @@ const ui = {
     n.textContent = text; n.className = `toast ${kind}`; n.hidden = false;
     clearTimeout(toastTimer); toastTimer = setTimeout(() => { n.hidden = true; }, 2300);
   },
-  power(p) { $('pad').style.setProperty('--p', p); $('pad').setAttribute('aria-valuenow', Math.round(p * 100)); },
+  slid(m) { $('slide').style.setProperty('--x', m.along); $('slide').setAttribute('aria-valuenow', Math.round(m.along * 100)); },
   card(m, next) {
     const h = m.state.history[m.state.history.length - 1], curl = m.g.id === 'curl';
     const cvs = [el('canvas'), el('canvas')];
@@ -460,42 +462,14 @@ function rejoin() {
 
 // Controls ---------------------------------------------------------------
 function bindControls() {
-  const pad = $('pad');
-  let id = null, y0 = 0;
-  const travel = () => pad.clientHeight - 74;
-  pad.addEventListener('pointerdown', e => {
-    wake();
-    if (!current?.canAct || id !== null) return;
-    id = e.pointerId; y0 = e.clientY; pad.setPointerCapture(id);
-  });
-  const setP = p => { current.power = p; current.ui.power(p); if (current.g.curved) current.dirty = true; };
-  let notch = 0;
-  pad.addEventListener('pointermove', e => {
-    if (e.pointerId !== id || !current?.canAct) return;
-    const p = Math.max(0, Math.min(1, (e.clientY - y0) / travel()));
-    setP(p);
-    const n = Math.floor(p * 10); if (n !== notch) { notch = n; play('tick'); }
-  });
-  pad.addEventListener('pointerup', e => {
-    if (e.pointerId !== id) return;
-    id = null;
-    if (!current) return;
-    const p = current.power;
-    if (p > 0.03 && current.canAct) current.fire(p * 1000);
-    current.power = 0; ui.power(0);
-  });
-  pad.addEventListener('pointercancel', () => { id = null; if (current) { current.power = 0; ui.power(0); } });
-
-  const dial = $('dial');
-  let x = null, off = 0;
-  dial.addEventListener('pointerdown', e => { x = e.clientX; dial.setPointerCapture(e.pointerId); });
-  dial.addEventListener('pointermove', e => {
+  const slider = $('slide');
+  let x = null;
+  slider.addEventListener('pointerdown', e => { wake(); x = e.clientX; slider.setPointerCapture(e.pointerId); });
+  slider.addEventListener('pointermove', e => {
     if (x === null || !current?.canAct) return;
-    const dx = e.clientX - x; x = e.clientX; off += dx;
-    dial.style.setProperty('--x', `${off}px`);
-    current.turnAim(dx * 0.0011);
+    current.slide((e.clientX - x) / (slider.clientWidth - 56) * current.place.half * 2); x = e.clientX;
   });
-  for (const t of ['pointerup', 'pointercancel']) dial.addEventListener(t, () => { x = null; });
+  for (const t of ['pointerup', 'pointercancel']) slider.addEventListener(t, () => { x = null; });
 
   const talk = () => { if (current) current.taunt(current.kind === 'local' ? current.state.turn : current.me); };
   click($('taunt'), talk);
@@ -537,6 +511,7 @@ click($('again'), () => {
 });
 for (const b of document.querySelectorAll('[data-home]')) click(b, goHome);
 
+new ResizeObserver(() => { if (!$('match').hidden) { view?.fit(); if (current) current.dirty = true; } }).observe($('board'));
 let resizeTimer;
 new ResizeObserver(() => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => { if (!$('match').hidden) { view?.fit(); if (current) current.dirty = true; } else if (!$('home').hidden) paintHome(); }, 60); }).observe(document.body);
 document.addEventListener('dblclick', e => e.preventDefault());

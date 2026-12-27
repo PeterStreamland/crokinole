@@ -4,6 +4,7 @@ import { makeShot, setup, speedOf, polar, other } from './games/common.js';
 import { think } from './ai.js';
 import { play, buzz, wake } from './audio.js';
 import { profile, bump } from './profile.js';
+import { pullPower, pullLength, sway } from './aim.js';
 import { shout, pick, voice } from './lines.js';
 
 const TURN_SECS = 45;
@@ -12,7 +13,7 @@ const norm = a => Math.atan2(Math.sin(a), Math.cos(a));
 export class Match {
   /**
    * o: { g, state, kind: 'local'|'cpu'|'online', me, skins, names, level, guide, online, view, ui }
-   * ui: { hud(m), say(seat, text), card(m, done), over(m), toast(text), power(p) }
+   * ui: { hud(m), say(seat, text), card(m, done), over(m), toast(text), slid(m) }
    */
   constructor(o) {
     Object.assign(this, o);
@@ -35,8 +36,7 @@ export class Match {
   // Turn flow ------------------------------------------------------------
   beginTurn() {
     const { g, state } = this;
-    this.sim = null; this.pending = null; this.thinking = null; this.power = 0; this.remote = null;
-    this.ui.power(0);
+    this.sim = null; this.pending = null; this.thinking = null; this.power = 0; this.remote = null; this.pull = null;
     this.ui.hud(this);
     if (this.queue.length) return this.applyRemote(this.queue.shift());
     if (state.phase === 'over') { this.rotKeep = true; this.cardTimer = setTimeout(() => this.ui.over(this), 900); return; }
@@ -63,6 +63,7 @@ export class Match {
     }
     this.aimAtDefault();
     this.turnBoard();
+    if (this.place.type === 'arc') this.ui.slid(this);
     if (this.isMine()) { if (this.kind !== 'local') { play('turn'); buzz(20); } }
     else if (this.kind === 'cpu') { this.thinking = think(g, state, this.level); this.thought = null; this.thinkFor = 0; }
     this.dirty = true;
@@ -84,12 +85,6 @@ export class Match {
     if (Math.hypot(dx, dy) < 0.4) return;
     this.angle = Math.atan2(dy, dx);
     this.target = { x: p.x, y: p.y };
-    this.touched();
-  }
-  turnAim(da) {
-    this.angle = norm(this.angle + da);
-    const l = Math.max(3, Math.hypot(this.target.x - this.pos.x, this.target.y - this.pos.y));
-    this.target = { x: this.pos.x + Math.cos(this.angle) * l, y: this.pos.y + Math.sin(this.angle) * l };
     this.touched();
   }
   touched() { this.dirty = true; this.aimSent = false; }
@@ -229,10 +224,11 @@ export class Match {
     this.last = now;
     if (this.sim) this.advance(dt);
     else if (this.thinking) this.ponder(dt);
+    else if (this.pull) this.hold(dt);
     if (this.clock > 0 && !this.sim && this.state.phase === 'aim') this.tick(dt);
     if (this.online && !this.sim && this.isMine() && !this.aimSent && now - (this.sentAt ?? 0) > 220 && this.state.phase === 'aim' && this.pos) {
       this.aimSent = true; this.sentAt = now;
-      this.online.send('aim', { x: this.pos.x, y: this.pos.y, a: this.angle, id: this.sel });
+      this.online.send('aim', { x: this.pos.x, y: this.pos.y, a: this.angle, id: this.sel, p: this.power });
     }
     if (!this.spinDrag) this.view.rot += norm(this.rotTo - this.view.rot) * (1 - Math.exp(-dt * 7));
     this.view.draw(this.scene(), dt);
@@ -243,7 +239,7 @@ export class Match {
     this.clock = Math.max(0, this.clock - dt);
     const t = Math.ceil(this.clock);
     if (t !== before) { this.ui.clock(this); if (t <= 5 && t > 0 && this.isMine()) play('tick'); }
-    if (this.clock === 0 && this.isMine()) { this.power = 0; this.run({ pass: true }, null); }
+    if (this.clock === 0 && this.isMine()) { this.power = 0; this.pull = null; this.run({ pass: true }, null); }
   }
 
   ponder(dt) {
@@ -256,7 +252,8 @@ export class Match {
     else if (this.place.type === 'pick' && this.sel !== t.id) { this.sel = t.id; this.pos = this.disc(t.id); }
     this.angle += norm(Math.atan2(t.dy, t.dx) - this.angle) * 0.12;
     this.dirty = true;
-    if (this.thinkFor > 1.25) { this.thinking = null; this.run(t, null); }
+    this.power = Math.max(0, Math.min(1, (this.thinkFor - 0.75) / 0.5)) * t.p / 1000;   // winds up like a person would
+    if (this.thinkFor > 1.35) { this.thinking = null; this.run(t, null); }
   }
 
   advance(dt) {
@@ -318,6 +315,7 @@ export class Match {
       if (this.place.type === 'arc') this.pos = { x: r.x, y: r.y };
       else if (this.disc(r.id)) { this.sel = r.id; this.pos = this.disc(r.id); }
       this.angle += norm(r.a - this.angle) * 0.2;
+      this.power += ((r.p || 0) - this.power) * 0.2;
       this.dirty = true;
     }
     if (this.place.type === 'arc') {
@@ -329,7 +327,7 @@ export class Match {
       s.focus = this.pos;
       if (mine) { s.glow = this.place.ids ?? [this.sel]; s.selected = this.sel; }
     }
-    if (mine || this.thought || this.remote) s.guide = this.guide();
+    if (this.power > 0) { s.pull = { x: this.pos.x, y: this.pos.y, r: s.ghost?.r ?? this.disc(this.sel)?.r ?? 0.75, id: s.ghost?.id ?? this.sel, a: this.angle, p: this.power }; s.guide = this.guide(); }
     return s;
   }
 
@@ -338,11 +336,11 @@ export class Match {
     if (this.guideMode === 'off') return null;
     if (!this.dirty) return this.line;
     this.dirty = false;
-    const { g, state } = this, full = this.guideMode === 'full';
-    const speed = g.curved ? speedOf(this.power * 1000 || 330, g.world(state).vmax) : 150;
+    const { g, state } = this, full = this.guideMode === 'long';
+    const speed = g.curved ? speedOf(this.power * 1000, g.world(state).vmax) : 150;
     const sim = setup(g, state, this.shotNow(300), speed);
     sim.record = false;
-    const me = sim.shooter, path = [{ x: me.x, y: me.y }], max = full ? 60 : 5;
+    const me = sim.shooter, path = [{ x: me.x, y: me.y }], max = full ? 60 : g.board === 'carrooka' ? 13 : 6;
     let len = 0, px = me.x, py = me.y, pegs = 0;
     const out = { path };
     while (!sim.done && !me.out) {
@@ -355,7 +353,7 @@ export class Match {
         out.ghost = { x: px, y: py, r: me.r };
         const d = sim.discs.find(q => q.id === sim.first), v = Math.hypot(d.vx, d.vy);
         out.ok = g.legal ? g.legal(state, d) : undefined;
-        if (full && v > 0) out.push = [{ x: d.x, y: d.y }, { x: d.x + d.vx / v * 2.4, y: d.y + d.vy / v * 2.4 }];
+        if ((full || g.board === 'carrooka') && v > 0) out.push = [{ x: d.x, y: d.y }, { x: d.x + d.vx / v * 2.4, y: d.y + d.vy / v * 2.4 }];
         break;
       }
       if (g.board === 'carrooka' && Math.hypot(px, py) > 13.4 - me.r - 0.05 && len > 1) { path.push({ x: px, y: py }); if (++pegs > 3) break; }
@@ -365,57 +363,98 @@ export class Match {
   }
 
   // Input ----------------------------------------------------------------
+  /** Screen pixels for a full-power pull. */
+  get reach() { return Math.max(120, Math.min(190, Math.min(innerWidth, innerHeight) * 0.4)); }
+
+  startPull(x, y) { this.pull = { x, y, dx: 0, dy: 0, sx: 0, sy: 0, held: 0, phase: Math.random() * 9, notch: 0 }; }
+  /** Called every frame while a finger is down: smooths the drag, then adds the wobble. */
+  hold(dt) {
+    const q = this.pull, k = 1 - Math.exp(-dt * 28);
+    q.sx += (q.dx - q.sx) * k; q.sy += (q.dy - q.sy) * k;
+    const l = Math.hypot(q.sx, q.sy), base = pullPower(l, this.reach);
+    if (!base) { this.power = 0; q.held = 0; return; }
+    q.held += dt;
+    const w = sway(base, q.held, q.phase);
+    this.angle = norm(Math.atan2(-q.sy, -q.sx) - this.view.rot + w.a);
+    this.power = Math.max(0.01, Math.min(1, base + w.p));
+    this.target = { x: this.pos.x + Math.cos(this.angle) * 12, y: this.pos.y + Math.sin(this.angle) * 12 };
+    this.touched();
+    const n = Math.floor(base * 10); if (n !== q.notch) { q.notch = n; play('tick'); buzz(4); }
+  }
+  letGo(fire) {
+    const p = this.power;
+    this.pull = null; this.power = 0; this.touched();
+    if (fire && p > 0 && this.canAct) this.fire(p * 1000);
+  }
+
+  /** Slides the disc along its line. `by` is degrees, positive to the player's right. */
+  slide(by) {
+    if (!this.canAct || this.place.type !== 'arc' || this.pull) return;
+    const c = this.place.center * Math.PI / 180, h = this.place.half * Math.PI / 180;
+    this.putAt(c + Math.max(-h, Math.min(h, norm(Math.atan2(this.pos.y, this.pos.x) - c) - by * Math.PI / 180)));
+  }
+  putAt(a) {
+    this.pos = { x: Math.cos(a) * this.place.r, y: Math.sin(a) * this.place.r };
+    this.aimAt({ x: 0, y: 0 });
+    this.ui.slid(this);
+  }
+  /** Where the disc is along its line, 0 (left) to 1 (right). */
+  get along() { return 0.5 - norm(Math.atan2(this.pos.y, this.pos.x) - this.place.center * Math.PI / 180) / (this.place.half * Math.PI / 90); }
+
   bind() {
     const cv = this.view.cv, ac = new AbortController(), o = { signal: ac.signal };
     this.unbind = () => ac.abort();
-    let mode = null, start = null, prev = 0, moved = false, pid = null;
+    let mode = null, prev = 0, pid = null;
     const at = e => { const b = cv.getBoundingClientRect(); return this.view.toBoard(e.clientX - b.left, e.clientY - b.top); };
     const screenAngle = e => { const b = cv.getBoundingClientRect(); return Math.atan2(e.clientY - b.top - this.view.cy, e.clientX - b.left - this.view.cx); };
-    const reach = p => Math.hypot(p.x - this.pos.x, p.y - this.pos.y);
     cv.addEventListener('pointerdown', e => {
       wake();
       if (pid !== null) return;
-      const p = at(e), r = Math.hypot(p.x, p.y);
-      moved = false; start = [e.clientX, e.clientY];
-      if (this.g.spins && r > 13.2 && !this.sim) { mode = 'spin'; prev = screenAngle(e); this.spinDrag = true; }
-      else if (!this.canAct) return;
-      else if (this.place.type === 'arc' && (reach(p) < 2.3 || (r > this.place.r - 0.3 && p.x * this.pos.x + p.y * this.pos.y > 0))) mode = 'place';
-      else if (this.place.type === 'pick') {
-        const near = this.place.ids.map(id => this.disc(id)).sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y))[0];
-        if (near.id !== this.sel && Math.hypot(near.x - p.x, near.y - p.y) < 1.4) { this.sel = near.id; this.pos = near; this.aimAtDefault(); play('tap'); return; }
-        mode = 'aim';
-      } else mode = 'aim';
-      if (mode === 'aim') prev = Math.atan2(p.y - this.pos.y, p.x - this.pos.x);
+      const p = at(e), near = this.pos && Math.hypot(p.x - this.pos.x, p.y - this.pos.y) < 2.2;
+      if (this.g.spins && Math.hypot(p.x, p.y) > 13.2 && !this.sim && !near) { mode = 'spin'; prev = screenAngle(e); this.spinDrag = true; }
+      else {
+        if (!this.canAct) return;
+        if (this.place.type === 'pick') {
+          const d = this.place.ids.map(id => this.disc(id)).sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y))[0];
+          if (d.id !== this.sel && Math.hypot(d.x - p.x, d.y - p.y) < 1.4) { this.sel = d.id; this.pos = d; this.aimAtDefault(); play('tap'); }
+        }
+        mode = 'pull'; this.startPull(e.clientX, e.clientY);
+      }
       pid = e.pointerId; cv.setPointerCapture(pid);
     }, o);
     cv.addEventListener('pointermove', e => {
       if (e.pointerId !== pid) return;
-      if (!moved && Math.hypot(e.clientX - start[0], e.clientY - start[1]) < 5) return;
-      moved = true;
-      if (mode === 'spin') { const a = screenAngle(e); this.view.rot += norm(a - prev); this.rotTo = this.view.rot; prev = a; return; }
-      if (!this.canAct) return;
-      const p = at(e);
-      if (mode === 'place') {
-        const c = this.place.center * Math.PI / 180, h = this.place.half * Math.PI / 180;
-        const a = c + Math.max(-h, Math.min(h, norm(Math.atan2(p.y, p.x) - c)));
-        this.pos = { x: Math.cos(a) * this.place.r, y: Math.sin(a) * this.place.r };
-        this.aimAt(this.target);
-      } else {
-        const a = Math.atan2(p.y - this.pos.y, p.x - this.pos.x);
-        this.turnAim(norm(a - prev) * Math.min(1, reach(p) / 3)); prev = a;
-      }
+      if (mode === 'spin') { const a = screenAngle(e); this.view.rot += norm(a - prev); this.rotTo = this.view.rot; prev = a; }
+      else if (this.pull) { this.pull.dx = e.clientX - this.pull.x; this.pull.dy = e.clientY - this.pull.y; }
     }, o);
     const end = e => {
       if (e.pointerId !== pid) return;
-      if (mode === 'aim' && !moved && e.type === 'pointerup' && this.canAct) this.aimAt(at(e));
+      const was = mode;
       pid = null; mode = null; this.spinDrag = false;
+      if (was !== 'pull' || !this.pull) return;
+      const tap = Math.hypot(this.pull.dx, this.pull.dy) < 6, up = e.type === 'pointerup';
+      this.letGo(up);
+      // Tapping the line moves the disc there.
+      if (tap && up && this.canAct && this.place.type === 'arc') {
+        const p = at(e), a = norm(Math.atan2(p.y, p.x) - this.place.center * Math.PI / 180);
+        if (Math.abs(Math.hypot(p.x, p.y) - this.place.r) < 1.6 && Math.abs(a) <= this.place.half * Math.PI / 180) { this.putAt(this.place.center * Math.PI / 180 + a); play('tap'); }
+      }
     };
     cv.addEventListener('pointerup', end, o);
     cv.addEventListener('pointercancel', end, o);
+
+    // Keyboard: arrows turn and pull, Enter lets go, Escape cancels, A and D slide the disc.
     addEventListener('keydown', e => {
-      if (!this.canAct || e.target.closest?.('input')) return;
-      const k = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
-      if (k) { this.turnAim(k * (e.shiftKey ? 0.03 : 0.004)); e.preventDefault(); }
+      if (!this.canAct || pid !== null || document.querySelector('dialog[open]')) return;
+      const turn = { ArrowLeft: 1, ArrowRight: -1 }[e.key], draw = { ArrowDown: 1, ArrowUp: -1 }[e.key], move = { a: -1, d: 1 }[e.key];
+      if (move) { this.slide(move * 1.5); return; }
+      if (turn || draw) {
+        e.preventDefault();
+        if (!this.pull) { this.startPull(0, 0); const a = this.angle + this.view.rot, l = pullLength(0.12, this.reach); this.pull.dx = this.pull.sx = -Math.cos(a) * l; this.pull.dy = this.pull.sy = -Math.sin(a) * l; }
+        const q = this.pull, a = Math.atan2(q.dy, q.dx) - (turn ?? 0) * (e.shiftKey ? 0.05 : 0.01), l = Math.max(0, Math.min(this.reach, Math.hypot(q.dx, q.dy) + (draw ?? 0) * 3));
+        q.dx = Math.cos(a) * l; q.dy = Math.sin(a) * l;
+      } else if (e.key === 'Enter' && this.pull) { e.preventDefault(); this.letGo(true); }
+      else if (e.key === 'Escape' && this.pull) this.letGo(false);
     }, o);
   }
 }

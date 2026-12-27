@@ -6,11 +6,15 @@ const NAMES = ['Ace', 'Flick', 'Maple', 'Biscuit', 'Hopper', 'Peg', 'Dash', 'Moo
 
 const fresh = () => ({
   name: NAMES[Math.floor(Math.random() * NAMES.length)], disc: 'ryan', board: 'maple',
-  sound: true, buzz: true, faces: true, guide: 'full', game: 'crokinole', level: 'medium', stats: {}, seen: [],
+  sound: true, buzz: true, faces: true, guide: 'normal', game: 'crokinole', level: 'medium', stats: {}, seen: [],
 });
 
 export const profile = (() => {
-  try { return { ...fresh(), ...JSON.parse(localStorage.getItem(KEY) ?? '{}') }; } catch { return fresh(); }
+  try {
+    const p = { ...fresh(), ...JSON.parse(localStorage.getItem(KEY) ?? '{}') };
+    if (!['normal', 'long', 'off'].includes(p.guide)) p.guide = 'normal';   // saved by an older version
+    return p;
+  } catch { return fresh(); }
 })();
 
 export function save() { try { localStorage.setItem(KEY, JSON.stringify(profile)); } catch { /* private mode */ } }
