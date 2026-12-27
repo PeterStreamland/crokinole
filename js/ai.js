@@ -15,7 +15,8 @@ const toShot = (i, dA = 0, dP = 0) =>
 
 /** Generator so the page can spread the thinking across frames. Returns a shot. */
 export function* think(g, state, levelId, rnd = Math.random) {
-  const L = LEVELS[levelId];
+  const L = { ...LEVELS[levelId] }, off = g.daze?.(state) ?? 1;
+  L.aim *= off; L.power *= off;
   const me = state.turn;
   const score = shot => g.value(g.resolve(state, setup(g, state, shot).run()), me);
 

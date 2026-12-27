@@ -14,7 +14,7 @@ A two-player disc-flicking game for phone browsers, with ridiculous characters. 
 | Pinball | Springy pegs that light up in your colour for bonus points |
 | Curl | Curling, with guards and bending stones |
 
-Play a friend online, share one phone, or take on the computer.
+Play a friend online, share one phone, or take on the computer. Sharing a phone works two ways: pass it round, or lay it flat and play **head to head** from opposite ends, where the board stays put and the controls turn to face whoever's go it is.
 
 ## Run it
 
@@ -63,6 +63,14 @@ Boards live in `BOARDS` in `js/skins.js`. Some have their own peg layout, kept u
 `js/silly.js` holds the disguises and the death scenes, including what unlocks each one. A disguise is one drawing around a head of radius 1 that is told where the eyes, nose and mouth are, and shows on the character and their discs. A death is a drawing of its state at time 0 to 1, with a list of sound cues. Both are only for looks: each phone draws them itself from the ids swapped when players join. Deaths play where the disc went off, or where it sat if it was taken off, underneath the live discs and never hold up a turn.
 
 `js/gob.js` holds everything the discs say. Bubbles disappear as soon as someone pulls back. "Gobby discs" in Settings turns them off.
+
+## Dodgy Deck and the tournament
+
+`js/games/cards.js` is ordinary Crokinole plus a deck. Everybody picks one of three cards at the start of a round (four if they're losing), gets another for a 20, and can play one before each shot. The cards are random, the shots never are. All the luck comes from numbers stored in the match, so both phones deal the same cards, and picking or playing a card travels online as if it were a shot.
+
+To add a card, put it in `CARDS`, draw it an icon in `js/cardart.js` and give the discs something to say about it in `js/gob.js`. The tests check all three, and that a game can still finish with it in play.
+
+`js/cup.js` is the tournament: six short matches, three lives, an opponent who cheats, a perk after every win, a stupid event after every perk, and your evil twin in the final. It knows nothing about the page, and `js/cupscreen.js` draws it. Progress is saved after every shot.
 
 ## Rules notes
 

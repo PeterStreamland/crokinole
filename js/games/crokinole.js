@@ -4,7 +4,7 @@ import { pegsFor } from './layouts.js';
 
 export const RINGS = { hole: 0.83, fifteen: 4, ten: 8, line: 12, edge: 13 };
 
-const len = d => Math.sqrt(d.x * d.x + d.y * d.y);
+export const len = d => Math.sqrt(d.x * d.x + d.y * d.y);
 
 /** A disc touching a line takes the lower value; touching the outer line is out. */
 export function ringValue(d) {

@@ -237,11 +237,59 @@ export const ROWS = {
   'chav>chav': [['What YOU lookin’ at?!', 'What YOU lookin’ at?!']],
 };
 
+/**
+ * Dodgy Deck and the tournament.
+ * play: they've just played a card      hit: a card's just been played on them
+ * boast: before a tournament match      cheat: their own special way of cheating has just paid off
+ */
+export const DECK = {
+  ryan: {
+    play: ['This card’s a bit sticky. Don’t ask.', 'I had this up my sleeve. I had a lot of things up my sleeve.', 'My brief told me not to play this one. So.', 'Found this in a hedge. Finders keepers.', 'Hold still. This’ll only take a sec. *CLICK*'],
+    hit: ['That’s ENTRAPMENT!', 'I’m calling my solicitor! …He’s blocked me.', 'Oi, that’s worse than what I did! Allegedly!', 'I’ve been stitched up! AGAIN!'],
+    boast: ['I’m only allowed out till nine, so let’s crack on.', 'I’ve been watching your matches. All of them. And your house.', 'If anyone asks, I was here all day.'],
+    cheat: ['Your card? What card? *licks fingers*', 'It fell in me pocket. They all fall in me pocket.', 'You weren’t using that, were you? It’s sticky now.'],
+  },
+  karl: {
+    play: ['I was using this as a bookmark. In the biscuit tin.', 'Mind the grease. That’s flavour.', 'Have some of THAT. It’s the only thing you’re getting.', 'I’d have eaten this card, but it’s got no filling.', 'Get that down you!'],
+    hit: ['I’ve dropped my BUN!', 'That’s put me right off my fourth lunch!', 'You’ll pay for that! In PASTRY!', 'I’ve gone all wobbly. Wobblier.'],
+    boast: ['I’ve only had eleven breakfasts, so go easy.', 'I’d wish you luck, but I don’t share.', 'You’re looking thin. We’ll sort that out after.'],
+    cheat: ['Sorry, was that a disc? I thought it was a Digestive.', 'Bit chewy. Bit woody. I’d have another.', 'I licked it, so it’s mine. Then I ate it.'],
+  },
+  aaron: {
+    play: ['Section 9, paragraph 4: get fucked.', 'I hate to be that guy, but this is entirely legal.', 'I’ve had this card notarised.', 'Playing a card. For the record. I’m keeping a record.', 'I hate to be that guy… no, do you know what? I LOVE it.'],
+    hit: ['That card is NOT in the laminated version!', 'I hate to be that guy, but FUCK OFF!', '*PHEEP* *PHEEP* *PHEEEEEEP*', 'I shall be writing to somebody!'],
+    boast: ['I’ll be playing AND refereeing. There’s no conflict. I checked with me.', 'I hate to be that guy, but you’re standing on the wrong tile.', 'I have never lost a match I was in charge of.'],
+    cheat: ['Disallowed! Wrong font!', 'I hate to be that guy, but that card’s upside down. In spirit.', '*PHEEP* That card’s out of date. Since just now.'],
+  },
+  maureen: {
+    play: ['That’s £2.40, love.', 'I keep this one under the counter. With the other things.', 'You’ll have to be over 18 to have that done to you.', 'It was that or a Take a Break.', 'I’ve been saving this since decimalisation.'],
+    hit: ['You’re BARRED!', 'I’ll be having a word with your mother!', 'Forty years behind that till and I’ve never been so rude to anyone as I’m about to be!', 'That’s coming out of your paper round!'],
+    boast: ['Have you got ID for this tournament? Have you got ID for that FACE?', 'I’ve shut the shop for this. There’s a queue of furious pensioners.', 'I’ve seen your browsing. In my magazines. Don’t think I haven’t.'],
+    cheat: ['A 20? You? I don’t believe you’re a day over 15.', 'That’s a fake 20. I’ve seen hundreds.', 'You can show me all the ID you like. That’s not a 20.'],
+  },
+  lauren: {
+    play: ['This card is an act of RESISTANCE!', 'I’m taking up SPACE! And your DISC!', 'I drew this card MYSELF! In GLITTER!', 'Consider yourself CALLED OUT!', 'It’s not cheating if I’m ANGRY!'],
+    hit: ['This is what men are LIKE! Even the women!', 'I’m being SILENCED! *through megaphone*', 'That card’s got TESTICLES! I can TELL!', 'I’m starting a petition! ANOTHER one!'],
+    boast: ['I’ve organised the pegs. They’re with ME.', 'This tournament’s run by MEN! And Susan!', 'I’ve written to complain about you and I’ve not even met you!'],
+    cheat: ['The pegs have CHOSEN a side!', 'It’s not cheating, it’s REPARATIONS!', 'Look at them walk out! It’s BEAUTIFUL!'],
+  },
+  chav: {
+    play: ['’AVE IT, YA MUG!', 'Our Darren showed me this one. He’s inside now.', 'I nicked this off a kid. Well, he was thirty.', 'Get THAT up ya!', 'Hold me cider. No, HOLD it. I’m doin’ a card.'],
+    hit: ['OI! THAT’S ASSAULT, THAT IS!', 'You done that on PURPOSE! They done it on PURPOSE!', 'Me BACK! Me NECK! Me BENEFITS!', 'I’m ringin’ our Darren!'],
+    boast: ['I’ve been barred from better tournaments than this.', 'Look at me funny and I’ll sue. I’ve got a fella.', 'I ain’t even warmed up. I’ve only ’ad three cans.'],
+    cheat: ['WHIPLASH! That’s three points! KER-CHING!', 'Ooh, me neck! Ooh, me OTHER neck!', 'That’s gonna cost ya! I’ve got a neck brace in the pram!'],
+  },
+};
+/** What your own evil twin has to say for themselves in the final. */
+export const TWIN = ['I’m you, but with a moustache. And talent.', 'I know what you did with that sock.', 'I’ve seen your search history. I MADE your search history.', 'There’s only room in these pants for one of us.', 'Mwahaha. *twirl* Sorry. I’ve been practising.'];
+
 const SHOUTS = {
   twenty: ['TWENTY!', 'GET IN!', 'PLOP!', 'DOWN THE HATCH!', 'HOLY SHIT!', 'HOLE-Y MOLY!', 'BISCUIT IN THE BASKET!', 'IN THE PLUGHOLE!', 'UP THE CHUFF!', 'NOTHING BUT HOLE!', 'FILTHY!', 'OOH, MATRON!'],
   given: ['OH NO…', 'HOW GENEROUS!', 'WRONG BISCUIT!', 'YOU ABSOLUTE DOUGHNUT!', 'CHARITY SHOT!'],
   ditch: ['IN THE BIN!', 'SEE YA!', 'YEETED!', 'BUGGER OFF!', 'TO THE MOAT!', 'GET OUT OF IT!', 'TAXI FOR ONE!', 'OFF YOU FUCK!'],
   many: ['CARNAGE!', 'BLOODY HELL!', 'MASSIVE CLEAR-OUT!', 'ABSOLUTE SCENES!', 'BUMS EVERYWHERE!'],
+  boom: ['KABOOM!', 'BUUUURP!', 'FSSSSHHHH!', 'EVERYBODY OUT!'],
+  birth: ['IT’S TWINS!', 'PLOP! PLOP!', 'WHO’S THE DAD?!', 'BOIL SOME WATER!'],
   own: ['OWN GOAL!', 'BINNED YOURSELF!', 'YOU MUPPET!', 'SELF-SERVICE!', 'NICE ONE, KNOBHEAD!'],
 };
 
@@ -256,6 +304,7 @@ export function pick(list) {
   return list[i];
 }
 export const shout = k => pick(SHOUTS[k]);
+export const deck = who => DECK[who.id.replace('-alt', '')];
 export const voice = who => VOICES[who.id.replace('-alt', '')];
 /** What a says to b before a match. */
 export const versus = (a, b) => voice(a).vs?.[b.id.replace('-alt', '')];

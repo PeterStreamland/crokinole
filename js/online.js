@@ -7,9 +7,11 @@ import { gameById } from './games/index.js';
 const BEAT = 3000;
 const SAVE = 'crokinole-club-live';
 
-const badge = p => ({ name: String(p?.name ?? 'Player').slice(0, 14), disc: String(p?.disc ?? 'ryan').slice(0, 20), wear: String(p?.wear ?? 'none').slice(0, 20), die: String(p?.die ?? 'keel').slice(0, 20) });
+const badge = p => ({ name: String(p?.name ?? 'Player').slice(0, 14), disc: String(p?.disc ?? 'ryan').slice(0, 20), wear: String(p?.wear ?? 'none').slice(0, 20), die: String(p?.die ?? 'keel').slice(0, 20), perks: Array.isArray(p?.perks) ? p.perks.slice(0, 16).map(q => String(q).slice(0, 20)) : [] });
 const finite = (...n) => n.every(Number.isFinite);
 const okShot = s => s && finite(s.x, s.y, s.dx, s.dy, s.p, s.s, s.id) && s.p >= 0 && s.p <= 1000 && Math.abs(s.s) <= 1;
+/** Dodgy Deck: taking or playing a card, sent down the same pipe as shots. */
+const okAct = s => s && (s.act === 'pick' || s.act === 'play') && finite(s.i, s.x ?? 0, s.y ?? 0, s.id ?? 0);
 const okState = (s, mode) => s && s.mode === mode && Array.isArray(s.discs) && s.discs.length < 40 &&
   s.discs.every(d => finite(d.id, d.x, d.y, d.r, d.m, d.o)) && (s.turn === 0 || s.turn === 1) && ['aim', 'roundEnd', 'over'].includes(s.phase);
 
@@ -98,7 +100,7 @@ export class Online {
       else if (d.g === this.game && d.q < this.seq) this.send('shot', { g: this.game, q: this.seq, shot: this.last, st: this.state });
     } else if (t === 'shot') {
       if (d.g !== this.game || !(d.q > this.seq) || !okState(d.st, this.cfg.mode)) return;
-      const next = d.q === this.seq + 1 && (d.shot?.pass || okShot(d.shot));
+      const next = d.q === this.seq + 1 && (d.shot?.pass || okAct(d.shot) || okShot(d.shot));
       this.seq = d.q; this.state = d.st; this.last = d.shot;
       this.save();
       if (next) this.on.shot?.(d.shot, d.st); else this.on.resync?.(d.st);

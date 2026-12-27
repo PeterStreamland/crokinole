@@ -167,7 +167,7 @@ export class Renderer {
   setGame(g, skin) { this.g = g; this.skin = skin; this.fx = []; this.falls = []; this.pops = []; this.deaths = []; this.chats = []; this.zoom = 1; this.fit(); }
 
   fit() {
-    const box = this.cv.getBoundingClientRect();
+    const box = { width: this.cv.clientWidth, height: this.cv.clientHeight };   // not the bounding box, which is wrong when the page is on its side
     if (!box.width || !this.g) return;
     this.dpr = Math.min(3, devicePixelRatio || 1);
     this.w = box.width; this.h = box.height;
@@ -318,7 +318,11 @@ export class Renderer {
     c.fillStyle = 'rgba(0,0,0,.34)';
     for (const d of all) { const [x, y] = this.toScreen(d.x, d.y); circle(c, d.r * scale, x + scale * 0.13, y + scale * 0.24); c.fill(); }
     if (scene.pull) this.drawPull(c, scene.pull);
-    for (const d of all) this.drawAt(d, skins, striker);
+    for (const d of all) {
+      const aura = d.o >= 0 && (d.bomb ? '#ffb52e' : d.sticky ? '#c8d957' : d.seek ? '#ff6f9c' : d.eggs ? '#ffb8d0' : d.f ? '#ffe27a' : d.ghost ? '#eaf2ff' : null);
+      if (aura) { const [x, y] = this.toScreen(d.x, d.y); c.globalAlpha = 0.45 + 0.3 * Math.sin(this.now * 9); c.fillStyle = aura; circle(c, d.r * scale * (1.35 + 0.12 * Math.sin(this.now * 9)), x, y); c.fill(); }
+      c.globalAlpha = d.ghost ? 0.5 : 1; this.drawAt(d, skins, striker); c.globalAlpha = 1;
+    }
     if (scene.faces) this.drawFaces(all, scene);
 
     if (scene.glow) {
@@ -357,7 +361,14 @@ export class Renderer {
 
   drawAt(d, skins, striker, k = 1) {
     const [x, y] = this.toScreen(d.x, d.y), sp = this.sprite(d, skins, striker), w = sp.width * k * this.zoom, q = v => Math.round(v * this.dpr) / this.dpr;
-    this.c.drawImage(sp, q(x - w / 2), q(y - w / 2), w, w);
+    this.stamp(sp, x, y, q(x - w / 2), q(y - w / 2), w, this.lean(d));
+  }
+
+  /** Head to head, discs lie the way their owner put them down. Otherwise they always stand up straight. */
+  lean(d) { return this.flat && d.k === 'd' ? this.rot + d.o * Math.PI : 0; }
+  stamp(s, x, y, a, b, w, turn) {
+    if (!turn) return this.c.drawImage(s, a, b, w, w);
+    this.c.save(); this.c.translate(x, y); this.c.rotate(turn); this.c.drawImage(s, a - x, b - y, w, w); this.c.restore();
   }
 
   /** Everyone watches whatever is moving, and anyone about to be hit looks alarmed. */
@@ -379,7 +390,7 @@ export class Renderer {
       if (!look || look === d || (look.x === d.x && look.y === d.y)) look = { x: 0, y: 0 };
       const [x, y] = this.toScreen(d.x, d.y), [tx, ty] = this.toScreen(look.x, look.y);
       const l = Math.hypot(tx - x, ty - y) || 1;
-      const turn = Math.round(Math.atan2(ty - y, tx - x) / TAU * 8) & 7, blink = !this.calm && (this.now * 0.31 + d.id * 0.37) % 1 < 0.035;
+      const turn = Math.round((Math.atan2(ty - y, tx - x) - this.lean(d)) / TAU * 8) & 7, blink = !this.calm && (this.now * 0.31 + d.id * 0.37) % 1 < 0.035;
       this.face(d, who, turn, mood, blink, x, y);
     }
   }
@@ -393,7 +404,7 @@ export class Renderer {
     }
     const s = this.sprites.get(id), q = v => Math.round(v * this.dpr) / this.dpr;
     const w = s.width * this.zoom;
-    this.c.drawImage(s, q(x - w / 2), q(y - r * 0.03 * this.zoom - w / 2), w, w);
+    this.stamp(s, x, y, q(x - w / 2), q(y - r * 0.03 * this.zoom - w / 2), w, this.lean(d));
   }
 
   drawFall(f, skins, striker, dt) {
@@ -417,7 +428,8 @@ export class Renderer {
         c.strokeStyle = '#ff7a3c'; c.lineWidth = 0.18; circle(c, e); c.stroke();
       }
     }
-    if (g.pull) {
+    if (g.deck) this.mess(c, state, w);
+    if (w.pull) {
       for (let i = 0; i < 3; i++) {
         c.save(); c.rotate((this.calm ? 0 : this.now * 0.9) + i * TAU / 3);
         c.strokeStyle = 'rgba(190,150,255,.5)'; c.lineWidth = 0.16; c.lineCap = 'round'; c.beginPath();
@@ -439,11 +451,36 @@ export class Renderer {
         if (o >= 0) { c.strokeStyle = '#fff'; c.lineWidth = 0.1; circle(c, p.r + 0.18, p.x, p.y); c.stroke(); }
       } else {
         c.fillStyle = 'rgba(0,0,0,.4)'; circle(c, p.r + 0.12, p.x, p.y); c.fill();
-        const [rim, mid] = this.skin.peg ?? ['#e9e4da', '#8d8778'];
+        const [rim, mid] = p.extra ? ['#8fe07a', '#2f7a2a'] : this.skin.peg ?? ['#e9e4da', '#8d8778'];
         c.fillStyle = rim; circle(c, p.r + 0.02, p.x, p.y); c.fill();
         c.fillStyle = mid; circle(c, p.r * (this.skin.pegFill ?? 0.5), p.x, p.y); c.fill();
       }
     });
+  }
+
+  /** What Dodgy Deck cards have done to the board. */
+  mess(c, state, w) {
+    if (state.flip) {
+      c.fillStyle = 'rgba(255,92,74,.22)'; circle(c, RINGS.fifteen); c.fill();
+      c.fillStyle = 'rgba(120,240,120,.2)'; c.beginPath(); c.arc(0, 0, RINGS.line, 0, TAU); c.arc(0, 0, RINGS.ten, 0, TAU, true); c.fill();
+      c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '1.05px "Lilita One", sans-serif';
+      for (const a of [0, Math.PI]) for (const [r, t, s] of [[10, '15', '#2f8f3a'], [2.7, '5', '#c8302a']]) { c.save(); c.rotate(a); c.translate(0, r); c.fillStyle = s; circle(c, 0.95); c.fill(); c.fillStyle = '#fff'; c.fillText(t, 0, 0.05); c.restore(); }
+    }
+    for (const p of w.patches) {
+      for (const [r, s] of [[p.r, 'rgba(120,66,10,.75)'], [p.r - 0.14, 'rgba(240,165,42,.8)'], [p.r * 0.62, 'rgba(255,200,90,.45)']]) { c.fillStyle = s; c.beginPath(); for (let i = 0; i < 24; i++) { const a = i / 24 * TAU, k = r * (1 + 0.05 * Math.sin(a * 5 + p.x)); c.lineTo(p.x + Math.cos(a) * k, p.y + Math.sin(a) * k); } c.fill(); }
+      c.fillStyle = '#fff8e0'; for (const [a, d, r] of [[0.6, 1.5, 0.2], [1.1, 1.65, 0.13], [3.4, 1.4, 0.24], [3.9, 1.6, 0.14], [5, 0.7, 0.12]]) { circle(c, r, p.x + Math.cos(a) * d, p.y + Math.sin(a) * d); c.fill(); }
+    }
+    if (w.wind) {
+      const way = Math.sign(w.wind.x), t = this.calm ? 0.3 : this.now * 0.35;
+      c.save(); circle(c, RINGS.edge); c.clip(); c.lineCap = 'round'; c.lineWidth = 0.3;
+      for (let i = 0; i < 9; i++) {
+        const u = (t + i * 0.37) % 1, x = way * (u * 32 - 16), y = -10 + i * 2.5;
+        c.globalAlpha = 0.55 * Math.sin(u * Math.PI); c.strokeStyle = '#b8cf5a'; c.beginPath();
+        for (let k = 0; k <= 8; k++) c.lineTo(x + way * k * 0.45, y + Math.sin(k * 0.9 + i + t * 6) * 0.35);
+        c.stroke();
+      }
+      c.restore(); c.globalAlpha = 1;
+    }
   }
 
   /** The band stretched behind the disc, and a ring that fills with power. */
@@ -459,7 +496,13 @@ export class Renderer {
     c.restore();
   }
 
-  over(c, { arc }) {
+  over(c, { arc, target }) {
+    if (target) {
+      const [x, y] = this.toScreen(target.x, target.y), s = this.scale, r = (target.r ?? (target.id === 'pint' ? 2 : 0.5)) * s, on = target.ok ? '#8fe07a' : '#ff5a4f', far = r + s * (1.1 + 0.25 * Math.sin(this.now * 7));
+      c.lineWidth = 3; c.strokeStyle = on; c.fillStyle = target.kind === 'foe' ? 'rgba(216,64,47,.3)' : target.id === 'pint' ? 'rgba(240,165,42,.5)' : 'rgba(143,224,122,.6)';
+      circle(c, r, x, y); c.fill(); c.stroke();
+      c.beginPath(); for (const a of [0, 1, 2, 3]) { const p = Math.cos(a * TAU / 4), q = Math.sin(a * TAU / 4); c.moveTo(x + p * (r + 5), y + q * (r + 5)); c.lineTo(x + p * far, y + q * far); } c.stroke();
+    }
     if (!arc) return;
     // Where the shooting disc may be placed.
     c.save(); c.translate(this.cx, this.cy); c.rotate(this.rot); c.scale(this.scale, this.scale);

@@ -34,6 +34,8 @@ export function villain(c, { lip: [x, y, w] } = { lip: [0, 0.3, 0.62] }) {
   }
 }
 
+const plunger = (c, cup, rim, stick) => { path(c, [[0.08, -1.2], [0.24, -2]], 0.26, INK); path(c, [[0.08, -1.2], [0.24, -2]], 0.15, stick); shape(c, [[-0.6, -0.7], [-0.52, -1.04], [-0.2, -1.32], [0.3, -1.32], [0.56, -1.04], [0.64, -0.7]], cup); ell(c, 0.02, -0.68, 0.66, 0.14, rim, 0.1); };
+
 export const DISGUISES = [
   { id: 'none', name: 'No disguise', wear() {} },
   { id: 'tache', name: 'Perfectly Normal Man', wear(c, { eyes, nose, lip } = DISC) {
@@ -69,8 +71,10 @@ export const DISGUISES = [
     for (const s of [-1, 1]) shape(c, [[s * 0.76, -0.86], [s * 1.18, -0.98], [s * 1.26, -1.6], [s * 1.5, -1.06], [s * 1.26, -0.58], [s * 0.8, -0.5]], '#f3e6c2');
     shape(c, [[-0.94, -0.44], [-0.84, -0.94], [-0.44, -1.28], [0, -1.38], [0.44, -1.28], [0.84, -0.94], [0.94, -0.44]], '#9aa3b8'); shape(c, [[-0.98, -0.36], [-0.98, -0.56], [0.98, -0.56], [0.98, -0.36]], '#c98a2e'); for (const [w, s] of [[0.32, INK], [0.19, '#c98a2e']]) path(c, [[0, -1.3], [mid * 0.55, -0.95], [mid, -0.5], [mid, ny - 0.1]], w, s);
   } },
-  { id: 'plunger', name: 'Plumbing Accident', need: { stat: 'win_pool8', n: 1, text: 'Win at Carrooka 8' }, sits: 'top', wear(c) {
-    path(c, [[0.08, -1.2], [0.24, -2]], 0.26, INK); path(c, [[0.08, -1.2], [0.24, -2]], 0.15, '#d79a4c'); shape(c, [[-0.6, -0.7], [-0.52, -1.04], [-0.2, -1.32], [0.3, -1.32], [0.56, -1.04], [0.64, -0.7]], '#d8402f'); ell(c, 0.02, -0.68, 0.66, 0.14, '#a82a1e', 0.1);
+  { id: 'plunger', name: 'Plumbing Accident', need: { stat: 'win_pool8', n: 1, text: 'Win at Carrooka 8' }, sits: 'top', wear(c) { plunger(c, '#d8402f', '#a82a1e', '#d79a4c'); } },
+  { id: 'trophy', name: 'The Golden Plunger', need: { stat: 'cup_won', n: 1, text: 'Win the tournament' }, sits: 'top', wear(c) {
+    plunger(c, '#ffd21f', '#c98a10', '#ffe98a'); path(c, [[-0.36, -0.86], [-0.24, -1.1]], 0.1, '#fffbe0');
+    for (const [x, y] of [[-0.72, -1.5], [0.86, -1.24]]) { path(c, [[x - 0.15, y], [x + 0.15, y]], 0.07, '#fff'); path(c, [[x, y - 0.15], [x, y + 0.15]], 0.07, '#fff'); }
   } },
   { id: 'foil', name: 'Tin Foil Hat', need: { stat: 'winOnline', n: 1, text: 'Win an online match' }, wear(c) {
     shape(c, [[-1, -0.4], [-0.72, -0.8], [-0.4, -1.1], [-0.06, -1.82], [0.12, -1.24], [0.5, -1.02], [0.74, -0.74], [1, -0.42], [0.4, -0.56], [0, -0.48], [-0.5, -0.58]], '#c3ccd8'); path(c, [[-0.5, -0.76], [-0.1, -1.2], [-0.04, -1.6]], 0.08, '#fff'); path(c, [[0.1, -0.7], [0.3, -0.96], [0.6, -0.68]], 0.08, '#7f8a9c');

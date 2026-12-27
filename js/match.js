@@ -5,7 +5,7 @@ import { think } from './ai.js';
 import { play, buzz, wake } from './audio.js';
 import { profile, bump } from './profile.js';
 import { pullPower, pullLength, sway, roomFor, HANDS } from './aim.js';
-import { shout, pick, voice, versus, rows } from './lines.js';
+import { shout, pick, voice, versus, rows, deck, TWIN } from './lines.js';
 import { GOB } from './gob.js';
 
 const TURN_SECS = 45;
@@ -14,7 +14,7 @@ const norm = a => Math.atan2(Math.sin(a), Math.cos(a));
 export class Match {
   /**
    * o: { g, state, kind: 'local'|'cpu'|'online', me, skins, names, level, guide, online, view, ui }
-   * ui: { hud(m), say(seat, text), busy(), card(m, done), over(m), toast(text), slid(m), zoomed(m) }
+   * ui: { hud(m), say(seat, text), busy(), card(m, done), over(m), toast(text), slid(m), zoomed(m), draft(m), played(m, last), firing() }
    */
   constructor(o) {
     Object.assign(this, o);
@@ -26,18 +26,39 @@ export class Match {
     this.frame = this.frame.bind(this);
     this.bind();
     this.beginTurn();
+    this.announce();
     requestAnimationFrame(this.frame);
   }
 
-  stop() { this.stopped = true; this.unbind?.(); clearTimeout(this.cardTimer); }
+  stop() { this.stopped = true; this.unbind?.(); clearTimeout(this.cardTimer); clearTimeout(this.actTimer); }
   seatRot(p) { return p === 0 ? 0 : Math.PI; }
+
+  // Head to head: the phone lies flat with somebody at each end. The page is turned to face whoever's go it is and the
+  // board is turned back by the same amount, so the board itself never appears to move.
+  swapEnds() {
+    if (!this.flat || this.state.phase !== 'aim' || this.facing === this.state.turn) return;
+    if (this.facing !== undefined) { this.view.rot += Math.PI; this.view.look(this.view.zoom, -this.view.panX, -this.view.panY); }
+    this.facing = this.state.turn;
+    this.ui.face(this);
+  }
+  /** Quarter turns the page has been given. Everything below works in the page's own, turned, coordinates. */
+  quarter = 0;
+  get size() { return this.quarter % 2 ? [innerHeight, innerWidth] : [innerWidth, innerHeight]; }
+  where(x, y) { return [[x, y], [y, innerWidth - x], [innerWidth - x, innerHeight - y], [innerHeight - y, x]][this.quarter]; }
+  corner(n) { const b = n.getBoundingClientRect(), p = this.where(b.left, b.top), q = this.where(b.right, b.bottom); return [Math.min(p[0], q[0]), Math.min(p[1], q[1])]; }
   isMine(seat = this.state.turn) { return this.kind === 'local' || seat === this.me; }
-  get canAct() { return !this.sim && !this.pending && this.state.phase === 'aim' && this.isMine() && !this.paused; }
+  get canAct() { return !this.sim && !this.pending && this.state.phase === 'aim' && this.isMine() && !this.paused && !this.mark && !this.choosing; }
+  /** Somebody has to pick a card before they can do anything else. */
+  get choosing() { return !!this.g.choosing?.(this.state); }
 
   // Turn flow ------------------------------------------------------------
-  beginTurn() {
+  /** keep: { pos, angle } from earlier in the same turn, so playing a card doesn't lose your place. */
+  beginTurn(keep = null) {
     const { g, state } = this;
-    this.sim = null; this.pending = null; this.thinking = null; this.power = 0; this.remote = null; this.pull = null; this.spin = 0;
+    this.sim = null; this.pending = null; this.acting = null; this.thinking = null; this.power = 0; this.remote = null; this.pull = null; this.mark = null;
+    this.spin = g.bends?.(state) ? 1 : 0;
+    clearTimeout(this.actTimer);
+    this.swapEnds();
     this.ui.hud(this);
     if (this.queue.length) return this.applyRemote(this.queue.shift());
     if (state.phase === 'over') { this.rotKeep = true; this.cardTimer = setTimeout(() => this.ui.over(this), 900); return; }
@@ -62,12 +83,17 @@ export class Match {
       this.pos = this.disc(this.sel);
     }
     this.aimAtDefault();
+    if (keep?.pos && this.place.type === 'arc' && g.canPlace(state, keep.pos) && Math.abs(norm(Math.atan2(keep.pos.y, keep.pos.x) - this.place.center * Math.PI / 180)) <= this.place.half * Math.PI / 180) { this.pos = keep.pos; this.angle = keep.angle; }
     this.turnBoard();
     if (this.place.type === 'arc') this.ui.slid(this);
-    if (this.isMine()) { if (this.kind !== 'local') { play('turn'); buzz(20); } }
+    if (this.choosing && this.isMine()) this.actTimer = setTimeout(() => this.ui.draft(this), 350 + (state.pops?.length ?? 0) * 900);
+    else if (this.choosing) this.ui.toast(`${this.names[state.turn]} is picking a card`);
+    const plot = this.kind === 'cpu' && !this.isMine() && g.scheme?.(state);
+    if (this.isMine()) { if (this.kind !== 'local' && !keep) { play('turn'); buzz(20); } }
+    else if (plot) this.actTimer = setTimeout(() => { if (!this.stopped) this.run(plot, null); }, plot.act === 'pick' ? 700 : 1100);
     else if (this.kind === 'cpu') { this.thinking = think(g, state, this.level); this.thought = null; this.thinkFor = 0; }
     this.dirty = true;
-    this.mutter();
+    if (!keep && !this.choosing) this.mutter();
   }
 
   disc(id) { return this.state.discs.find(d => d.id === id); }
@@ -103,9 +129,10 @@ export class Match {
     if (this.stopped || this.state.phase !== 'roundEnd') return;
     this.state = this.g.nextRound(this.state);
     this.beginTurn();
+    this.announce();
   }
 
-  shotNow(p) { return makeShot(this.pos, this.angle, p, { s: this.g.spin ? this.spin : 0, id: this.sel }); }
+  shotNow(p) { return makeShot(this.pos, this.angle, p, { s: this.g.spin || this.g.bends?.(this.state) ? this.spin : 0, id: this.sel }); }
 
   fire(p) {
     if (!this.canAct) return;
@@ -117,18 +144,94 @@ export class Match {
   run(shot, after) {
     const { g, state } = this;
     this.shooterSeat = state.turn;
+    if (shot.act) return this.runAct(shot, after);
     if (shot.pass) { after ??= g.pass(state); if (this.kind === 'online' && this.isMine()) this.online.shot(shot, after); return this.commit(after); }
     const mine = !after;
     after ??= g.resolve(state, setup(g, state, shot).run());
     if (this.kind === 'online' && mine) this.online.shot(shot, after);
+    this.ui.firing();
     this.pending = after;
     this.sim = setup(g, state, shot);
-    this.acc = 0; this.linger = 0; this.binned = 0; this.near = Infinity; this.welly = shot.p > 930;
+    this.wait = 0; this.acc = 0; this.linger = 0; this.binned = 0; this.near = Infinity; this.welly = shot.p > 930;
     if (this.place.type === 'arc') this.pos = null;
     this.gain = (after.gained ?? [0, 0]).slice();
     this.lip = 0;
     if (shot.p > 700) this.gob(this.sim.shooter, GOB.flung, 0.35); else if (shot.p < 260) this.gob(this.sim.shooter, GOB.soft, 0.4);
     play('flick', shot.p / 1000); buzz(8 + shot.p / 60);
+  }
+
+  // Cards ----------------------------------------------------------------
+  /** Takes card i of the ones on offer. */
+  choose(i) { if (this.choosing && this.isMine() && !this.sim) this.run({ act: 'pick', i }, null); }
+  /** Plays card i from the hand, or starts asking where it should go. */
+  playCard(i) {
+    if (!this.canAct) return;
+    const id = this.state.hands[this.state.turn][i], c = this.g.cards(id);
+    if (this.g.stop(this.state, id)) return;
+    if (!c.aim) return this.run({ act: 'play', i }, null);
+    this.letGo(false);
+    this.mark = { i, id, kind: c.aim, x: 0, y: 0, ok: false };
+    if (c.aim === 'foe') this.point(this.state.discs.find(d => d.o === other(this.state.turn))); else this.point({ x: 0, y: this.seatRot(this.state.turn) ? 5.5 : -5.5 });
+    this.ui.hud(this);
+  }
+  /** Moves the marker for a card that needs a place or a victim. */
+  point(p) {
+    const t = this.mark;
+    if (t.kind === 'foe') {
+      const d = this.state.discs.filter(q => q.o === other(this.state.turn)).sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y))[0];
+      return Object.assign(t, { x: d.x, y: d.y, r: d.r + 0.25, d: d.id, ok: true });
+    }
+    Object.assign(t, { x: p.x, y: p.y, ok: this.g.spotOk(this.state, p, t.id) });
+  }
+  /** Goes ahead with it, or calls it off. */
+  settleMark(go) {
+    const t = this.mark;
+    if (go && !t.ok) { this.ui.toast('It won’t go there. Try somewhere else', 'bad'); play('bad'); return; }
+    this.mark = null;
+    if (go) this.run({ act: 'play', i: t.i, x: t.x, y: t.y, id: t.d ?? 0 }, null); else this.ui.hud(this);
+  }
+  runAct(a, after) {
+    const { g, state } = this, mine = !after;
+    after ??= g.act(state, a);
+    if (this.kind === 'online' && mine) this.online.shot(a, after);
+    clearTimeout(this.actTimer); this.thinking = null; this.mark = null;
+    const sim = g.shoving(state, a);
+    if (after.last) this.ui.played(this, after.last);
+    if (!sim) return this.commitAct(after, a);
+    this.acting = a; this.pending = after; this.sim = sim;
+    this.acc = 0; this.linger = 0; this.binned = 0; this.near = Infinity; this.lip = 0; this.welly = false; this.wait = 1.1;
+    this.gain = after.gained.slice();
+    setTimeout(() => { if (!this.stopped) { this.view.shake = 16; play(after.last.id === 'kick' ? 'thud' : after.last.id === 'flush' ? 'flush' : 'fart'); buzz([60, 30, 60]); } }, 1050);
+  }
+  commitAct(after, a) {
+    const before = this.state, seat = before.turn, was = !this.sim, last = after.last;
+    this.state = after;
+    if (last) {
+      if (this.isMine(seat)) bump('cards');
+      if (was) for (const d of before.discs) {
+        const q = after.discs.find(o => o.id === d.id);
+        if (!q) this.view.remove(d, this.skins[d.o]); else if (q.o !== d.o) this.view.spark(d.x, d.y, this.skins[q.o].base, 14, 9);
+      }
+      const id = last.id, on = after.discs.length ? after.discs : [{ id: after.nextId }], shot = after.shot === id;
+      this.gob(shot ? { id: after.nextId } : on, last.banned ? null : GOB.cards[id], shot ? 0.9 : 0.6, 2000);
+      if (!last.banned) {
+        if (Math.random() < 0.55) setTimeout(() => { if (!this.stopped) this.ui.say(seat, pick(deck(this.skins[seat]).play)); }, 350);
+        if (this.g.cards(id).type === 'sabotage' && Math.random() < 0.6) setTimeout(() => { if (!this.stopped) { this.ui.react(other(seat), 'sad'); this.ui.say(other(seat), pick(deck(this.skins[other(seat)]).hit)); } }, 1300);
+      }
+    }
+    const { pos, angle } = this;
+    this.beginTurn({ pos, angle });
+    this.announce(last && was ? 1900 : 450);
+  }
+  /** Shouts out anything odd the rules have just done, one thing at a time. */
+  announce(delay = 450) {
+    (this.state.pops ?? []).forEach(([text, colour, tag], i) => setTimeout(() => {
+      if (this.stopped) return;
+      this.view.pop(0, 0, text, colour);
+      if (tag !== 'cheat') return;
+      play(this.state.opts.cheat === 'ref' ? 'whistle' : this.state.opts.cheat === 'eat' ? 'burp' : 'bad');
+      this.ui.say(1, pick(this.skins[1].evil ? TWIN : deck(this.skins[1]).cheat));
+    }, delay + i * 850));
   }
 
   commit(after) {
@@ -146,8 +249,9 @@ export class Match {
     this.comment(before, after, seat, sim);
     if (sim) this.gossip(after, seat, sim);
     this.blowWhistle(other(seat));
-    if (shotId !== undefined) { this.demandId(other(seat), shotId); this.cryFoul(other(seat), sim); }
+    if (shotId !== undefined && !after.redo) { this.demandId(other(seat), shotId); this.cryFoul(other(seat), sim); }
     this.beginTurn();
+    this.announce();
   }
 
   /** Picks the most interesting thing about the shot and has somebody mention it. */
@@ -184,7 +288,7 @@ export class Match {
   mutter() {
     const s = this.state, me = s.turn, foe = other(me);
     if (s.left?.[me] === 1 && (s.left[foe] <= 1)) { this.quip(foe, 'last', 0.6, 700); return; }
-    const gap = { knockout: 3, carrooka: 14, crokinole: 40, blackhole: 40, pinball: 40 }[this.g.id];
+    const gap = { knockout: 3, carrooka: 14, crokinole: 40, cards: 40, blackhole: 40, pinball: 40 }[this.g.id];
     if (!gap || this.gapRound === s.round) return;
     const [a, b] = this.g.hud(s).big.map(Number), d = a - b;
     if (Math.abs(d) < gap) return;
@@ -326,13 +430,15 @@ export class Match {
     if (this.sim) this.advance(dt);
     else if (this.thinking) this.ponder(dt);
     else if (this.pull) this.hold(dt);
-    if (!this.sim && !this.thinking && this.state.phase === 'aim') this.nag(dt);
+    if (!this.sim && !this.thinking && this.state.phase === 'aim' && !this.choosing) this.nag(dt);
     if (this.clock > 0 && !this.sim && this.state.phase === 'aim') this.tick(dt);
     if (this.online && !this.sim && this.isMine() && !this.aimSent && now - (this.sentAt ?? 0) > 220 && this.state.phase === 'aim' && this.pos) {
       this.aimSent = true; this.sentAt = now;
       this.online.send('aim', { x: this.pos.x, y: this.pos.y, a: this.angle, id: this.sel, p: this.power });
     }
-    if (!this.spinDrag) this.view.rot += norm(this.rotTo - this.view.rot) * (1 - Math.exp(-dt * 7));
+    // Nine Pints Deep: a slow, even sway that you can time.
+    const reel = !this.sim && this.state.phase === 'aim' && this.isMine() && !this.choosing && this.g.woozy?.(this.state) ? (this.view.calm ? 0.08 : 0.17) * Math.sin(now / 1000 * 1.9) : 0;
+    if (!this.spinDrag) this.view.rot += norm(this.rotTo + reel - this.view.rot) * (1 - Math.exp(-dt * 7));
     this.view.draw(this.scene(), dt);
   }
 
@@ -341,7 +447,8 @@ export class Match {
     this.clock = Math.max(0, this.clock - dt);
     const t = Math.ceil(this.clock);
     if (t !== before) { this.ui.clock(this); if (t <= 5 && t > 0 && this.isMine()) play('tick'); }
-    if (this.clock === 0 && this.isMine()) { this.power = 0; this.pull = null; this.run({ pass: true }, null); }
+    if (this.clock === 0 && this.isMine() && this.choosing) { this.ui.uncard(); return this.choose(0); }
+    if (this.clock === 0 && this.isMine()) { this.ui.uncard(); this.power = 0; this.pull = null; this.run({ pass: true }, null); }
   }
 
   ponder(dt) {
@@ -360,6 +467,7 @@ export class Match {
 
   advance(dt) {
     const { sim, view, skins } = this;
+    if (this.wait > 0) { this.wait -= dt; return; }
     this.acc += dt;
     while (this.acc >= DT && !sim.done) { sim.step(); this.acc -= DT; if (!sim.shooter.out) this.near = Math.min(this.near, Math.hypot(sim.shooter.x, sim.shooter.y)); }
     let loud = 0;
@@ -381,6 +489,12 @@ export class Match {
           view.spark(e.x, e.y, '#ffd60a', 26, 13);
           view.pop(e.x, e.y, shout(d.o === this.shooterSeat ? 'twenty' : 'given'), '#ffd60a');
         } else if (this.g.id === 'knockout') this.out(d);
+      } else if (e.type === 'boom') {
+        play('boom'); buzz([40, 20, 90]); view.shake = 18;
+        for (const c of ['#ffb52e', '#fff3c9', '#d8402f']) view.spark(e.x, e.y, c, 16, 22);
+        view.pop(e.x, e.y, shout('boom'), '#ffb52e');
+      } else if (e.type === 'birth') {
+        play('squawk'); view.spark(e.x, e.y, '#ffd8e6', 18, 12); view.pop(e.x, e.y, shout('birth'), '#ff9ccb');
       } else if (e.type === 'ditch') {
         play('ditch', e.v);
         const d = e.extra, l = Math.hypot(d.x, d.y) || 1, reach = this.g.id === 'knockout' ? l + 0.9 : 13.35;
@@ -394,8 +508,8 @@ export class Match {
       if (this.linger > 0.42) {
         // Discs that get taken off for a foul or a line call meet their end right where they were sitting.
         const keep = new Set(this.pending.discs.map(d => d.id));
-        if (this.pending.phase === 'aim' || this.g.board === 'crokinole') for (const d of sim.live) if (!keep.has(d.id)) view.remove(d, this.owner(d));
-        this.commit(this.pending);
+        if (!this.pending.redo && (this.pending.phase === 'aim' || this.g.board === 'crokinole')) for (const d of sim.live) if (!keep.has(d.id)) view.remove(d, this.owner(d));
+        if (this.acting) this.commitAct(this.pending, this.acting); else this.commit(this.pending);
       }
     }
   }
@@ -410,7 +524,7 @@ export class Match {
 
   scene() {
     const { state, sim, skins } = this;
-    const s = { state, skins, striker: skins[state.turn], faces: profile.faces, shooter: sim?.shooter?.id };
+    const s = { state, skins, striker: skins[state.turn], faces: profile.faces, shooter: sim?.shooter?.id, target: this.mark };
     if (sim) { s.discs = sim.live; return s; }
     s.discs = state.discs;
     if (state.phase !== 'aim' || !this.pos) return s;
@@ -438,11 +552,11 @@ export class Match {
 
   /** Runs the real physics ahead to draw the aiming line, so it can never lie. */
   guide() {
-    if (this.guideMode === 'off') return null;
+    if (this.guideMode === 'off' || this.g.blind?.(this.state)) return null;
     if (!this.dirty) return this.line;
     this.dirty = false;
     const { g, state } = this, full = this.guideMode === 'long';
-    const speed = g.curved ? speedOf(this.power * 1000, g.world(state).vmax) : 150;
+    const speed = g.curvedIn?.(state) ?? g.curved ? speedOf(this.power * 1000, g.world(state).vmax) : 150;
     const sim = setup(g, state, this.shotNow(300), speed);
     sim.record = false;
     const me = sim.shooter, path = [{ x: me.x, y: me.y }], max = full ? 60 : g.board === 'carrooka' ? 13 : 6;
@@ -472,7 +586,7 @@ export class Match {
   /** Pixels of pull for full power: a comfortable length, or less if the edge of the window is in the way. */
   get reach() {
     const q = this.pull, hand = q?.hand ?? HANDS.touch, full = Math.max(120, Math.min(190, Math.min(innerWidth, innerHeight) * 0.4)) * hand.reach;
-    return q && hand !== HANDS.keys && Math.hypot(q.sx, q.sy) > 4 ? Math.min(full, roomFor(q.x, q.y, q.sx, q.sy, innerWidth, innerHeight, hand === HANDS.touch ? Math.min(22, innerHeight * 0.03) : 8)) : full;
+    return q && hand !== HANDS.keys && Math.hypot(q.sx, q.sy) > 4 ? Math.min(full, roomFor(q.x, q.y, q.sx, q.sy, ...this.size, hand === HANDS.touch ? Math.min(22, innerHeight * 0.03) : 8)) : full;
   }
 
   startPull(x, y, hand) { this.pull = { x, y, hand, dx: 0, dy: 0, sx: 0, sy: 0, held: 0, notch: 0 }; }
@@ -523,12 +637,12 @@ export class Match {
     const cv = this.view.cv, ac = new AbortController(), o = { signal: ac.signal };
     this.unbind = () => ac.abort();
     let mode = null, prev = 0, pid = null;
-    const at = e => { const b = cv.getBoundingClientRect(); return this.view.toBoard(e.clientX - b.left, e.clientY - b.top); };
-    const screenAngle = e => { const b = cv.getBoundingClientRect(); return Math.atan2(e.clientY - b.top - this.view.cy, e.clientX - b.left - this.view.cx); };
+    const here = e => { const b = this.corner(cv), p = this.where(e.clientX, e.clientY); return [p[0] - b[0], p[1] - b[1]]; };
+    const at = e => this.view.toBoard(...here(e));
+    const screenAngle = e => { const p = here(e); return Math.atan2(p[1] - this.view.cy, p[0] - this.view.cx); };
     // Two fingers zoom and move the board. They always cancel a pull, so pinching can never take a shot.
     const fingers = new Map();
     let pinch = null;
-    const here = e => { const b = cv.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
     const spread = () => { const [a, b] = [...fingers.values()]; return { x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2, d: Math.max(20, Math.hypot(a[0] - b[0], a[1] - b[1])) }; };
     const shift = (dx, dy) => this.view.look(this.view.zoom, this.view.panX + dx, this.view.panY + dy);
     cv.addEventListener('pointerdown', e => {
@@ -539,6 +653,7 @@ export class Match {
         this.spinDrag = false; pid = null; mode = null; pinch = spread(); return;
       }
       if (pid !== null || pinch) return;
+      if (this.mark) { mode = 'point'; pid = e.pointerId; this.point(at(e)); return; }
       const p = at(e), near = this.pos && Math.hypot(p.x - this.pos.x, p.y - this.pos.y) < 2.2;
       if (e.button === 2 || e.button === 1 || (!this.canAct && this.view.zoom > 1)) { mode = 'move'; prev = here(e); }
       else if (this.g.spins && Math.hypot(p.x, p.y) > 13.2 && !this.sim && !near) { mode = 'spin'; prev = screenAngle(e); this.spinDrag = true; }
@@ -548,7 +663,7 @@ export class Match {
           const d = this.place.ids.map(id => this.disc(id)).sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y))[0];
           if (d.id !== this.sel && Math.hypot(d.x - p.x, d.y - p.y) < 1.4) { this.sel = d.id; this.pos = d; this.aimAtDefault(); play('tap'); }
         }
-        mode = 'pull'; this.startPull(e.clientX, e.clientY, e.pointerType === 'mouse' ? HANDS.mouse : HANDS.touch);
+        mode = 'pull'; this.startPull(...this.where(e.clientX, e.clientY), e.pointerType === 'mouse' ? HANDS.mouse : HANDS.touch);
       }
       pid = e.pointerId;
     }, o);
@@ -557,10 +672,11 @@ export class Match {
       if (pinch && fingers.size === 2) {
         const n = spread(); shift(n.x - pinch.x, n.y - pinch.y); this.view.zoomAt(n.d / pinch.d, n.x, n.y); pinch = n; this.ui.zoomed(this); return;
       }
+      if (this.mark && (mode === 'point' || (pid === null && e.pointerType === 'mouse'))) return this.point(at(e));
       if (e.pointerId !== pid) return;
       if (mode === 'move') { const n = here(e); shift(n[0] - prev[0], n[1] - prev[1]); prev = n; }
       else if (mode === 'spin') { const a = screenAngle(e); this.view.rot += norm(a - prev); this.rotTo = this.view.rot; prev = a; }
-      else if (this.pull) { this.pull.dx = e.clientX - this.pull.x; this.pull.dy = e.clientY - this.pull.y; }
+      else if (this.pull) { const p = this.where(e.clientX, e.clientY); this.pull.dx = p[0] - this.pull.x; this.pull.dy = p[1] - this.pull.y; }
     }, o);
     const lift = e => { fingers.delete(e.pointerId); if (!fingers.size) pinch = null; };
     cv.addEventListener('contextmenu', e => e.preventDefault(), o);
@@ -571,6 +687,7 @@ export class Match {
       if (e.pointerId !== pid) return;
       const was = mode;
       pid = null; mode = null; this.spinDrag = false;
+      if (was === 'point') { if (this.mark && e.type === 'pointerup') this.settleMark(true); return; }
       if (was !== 'pull' || !this.pull) return;
       const tap = Math.hypot(this.pull.dx, this.pull.dy) < 6, up = e.type === 'pointerup';
       this.letGo(up);
@@ -586,6 +703,15 @@ export class Match {
     // Keyboard: arrows turn and pull, Enter lets go, Escape cancels, A and D slide the disc.
     addEventListener('keydown', e => {
       if (!document.querySelector('dialog[open]') && !e.ctrlKey && !e.metaKey && ['+', '=', '-', '0'].includes(e.key)) return this.zoomBy(e.key === '0' ? 0 : e.key === '-' ? 1 / 1.4 : 1.4);
+      if (this.mark && !document.querySelector('dialog[open]')) {
+        const t = this.mark, d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+        if (!d && e.key !== 'Enter' && e.key !== 'Escape') return;
+        e.preventDefault();
+        if (!d) return this.settleMark(e.key === 'Enter');
+        const k = this.seatRot(this.state.turn) ? -1 : 1, foe = t.kind === 'foe' && this.state.discs.filter(q => q.o === other(this.state.turn));
+        if (foe) { const n = foe.length, i = foe.findIndex(q => q.id === t.d); this.point(foe[(i + d[0] + d[1] + n) % n]); } else this.point({ x: t.x + d[0] * k * 0.4, y: t.y + d[1] * k * 0.4 });
+        return;
+      }
       if (!this.canAct || pid !== null || document.querySelector('dialog[open]')) return;
       const turn = { ArrowLeft: 1, ArrowRight: -1 }[e.key], draw = { ArrowDown: 1, ArrowUp: -1 }[e.key], move = { a: -1, d: 1 }[e.key];
       if (move) { this.slide(move * 1.5); return; }

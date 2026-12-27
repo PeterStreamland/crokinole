@@ -15,6 +15,9 @@ export const speedOf = (p, max = 160) => {
   return 10 + (max - 10) * (0.3 * q + 0.7 * q * q);
 };
 
+/** The slider position that gives a launch speed: speedOf backwards. */
+export const powerFor = (v, max = 160) => Math.max(0, Math.min(1000, (Math.sqrt(0.09 + 2.8 * Math.max(0, v - 10) / (max - 10)) - 0.3) / 1.4 * 1000));
+
 /** Positions and directions travel as integers so both phones start from identical numbers. */
 export const Q = 10000;
 export const makeShot = (pos, angle, power, extra = {}) => ({
@@ -31,7 +34,8 @@ export function setup(g, state, shot, speed) {
   const discs = state.discs.filter(d => d.id !== sh.id);
   discs.push(sh);
   const sim = new Sim(discs, w);
-  sim.launch(sh.id, shot.dx, shot.dy, speed ?? speedOf(shot.p, w.vmax), g.spin ? shot.s : 0);
+  sim.launch(sh.id, shot.dx, shot.dy, speed ?? speedOf(shot.p, w.vmax), g.spin || g.bends?.(state) ? shot.s : 0);
+  g.extras?.(sim, state);
   return sim;
 }
 

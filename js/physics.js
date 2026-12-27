@@ -17,8 +17,13 @@ const MAX_STEPS = 480 * 14;
  *   edge,                     discs whose centre passes this radius fall off (0 = none)
  *   rail, railE,              solid cushion at this radius (0 = none)
  *   pull, horizon             black hole: acceleration, and the radius where nothing can rest
+ *   wind: {x,y}               steady push on anything moving. Keep it well under the friction
+ *   patches: [{x,y,r,k}],     puddles: friction is multiplied by k inside them
  * }
  * Disc: { id, x, y, r, m, o (owner 0/1/-1), k (kind) }
+ * A disc can also have, for one shot: f (friction multiplier), sticky (stops at the first thing it touches),
+ * ghost (ignores pegs), seek (drifts to the nearest opposing disc), bomb (goes off at the first thing it touches),
+ * eggs ([id, id], two little discs that pop out at the first disc it touches).
  */
 export class Sim {
   constructor(discs, world) {
@@ -69,13 +74,17 @@ export class Sim {
         }
       }
       if (v2 === 0) continue;
+      if (w.wind) { d.vx += w.wind.x * DT; d.vy += w.wind.y * DT; v2 = d.vx * d.vx + d.vy * d.vy; }
+      if (d.seek && this.first === null) { this.chase(d); v2 = d.vx * d.vx + d.vy * d.vy; }
       let v = Math.sqrt(v2);
       if (d.spin) {
         const a = d.spin * w.curl * DT / v;
         const nx = d.vx - d.vy * a, ny = d.vy + d.vx * a;
         d.vx = nx; d.vy = ny;
       }
-      const drop = w.friction * DT;
+      let f = w.friction * (d.f ?? 1);
+      if (w.patches) for (const p of w.patches) if ((d.x - p.x) * (d.x - p.x) + (d.y - p.y) * (d.y - p.y) < p.r * p.r) f *= p.k;
+      const drop = f * DT;
       if (v <= drop) { d.vx = 0; d.vy = 0; d.spin = 0; continue; }
       const k = (v - drop) / v;
       d.vx *= k; d.vy *= k;
@@ -93,10 +102,12 @@ export class Sim {
       }
     }
 
+    if (this.births) this.hatch();
+
     for (let i = live.length - 1; i >= 0; i--) {
       const d = live[i];
       if (d.vx === 0 && d.vy === 0 && !w.pull) continue;
-      for (let p = 0; p < w.pegs.length; p++) this.hitPeg(d, w.pegs[p], p);
+      if (!d.ghost) for (let p = 0; p < w.pegs.length; p++) this.hitPeg(d, w.pegs[p], p);
       const r2 = d.x * d.x + d.y * d.y;
       if (w.rail) {
         const lim = w.rail - d.r;
@@ -153,9 +164,58 @@ export class Sim {
       if (this.shooter === b && this.first === null) this.first = a.id;
       this.struck.add(a.id); this.struck.add(b.id);
       this.emit('hit', -vn, a.x + nx * a.r, a.y + ny * a.r, [a, b]);
+      this.touched(a, nx, ny); this.touched(b, nx, ny);
     }
     a.x += a.vx * t; a.y += a.vy * t;
     b.x += b.vx * t; b.y += b.vy * t;
+  }
+
+  /** What special discs do when they first bump into something. nx,ny is the line of the bump. */
+  touched(d, nx, ny) {
+    if (d.sticky) { d.vx = 0; d.vy = 0; }
+    if (d.eggs) { (this.births ??= []).push({ d, ids: d.eggs, nx, ny }); d.eggs = null; }
+    if (d.bomb) { d.bomb = false; this.blast(d); }
+  }
+
+  /** Throws everything nearby outwards. */
+  blast(d, reach = 6, kick = 78) {
+    this.emit('boom', kick, d.x, d.y, d);
+    d.vx *= 0.15; d.vy *= 0.15;
+    for (const q of this.live) {
+      if (q === d) continue;
+      const x = q.x - d.x, y = q.y - d.y, l = Math.sqrt(x * x + y * y) || 1;
+      if (l >= reach) continue;
+      const k = kick * (1 - l / reach) / q.m;
+      q.vx += x / l * k; q.vy += y / l * k;
+      this.struck.add(q.id);
+    }
+  }
+
+  /** Little discs shoot out sideways from the bump. */
+  hatch() {
+    for (const { d, ids, nx, ny } of this.births) {
+      if (!this.live.includes(d)) continue;
+      ids.forEach((id, i) => {
+        const s = i ? -1 : 1, r = 0.48, off = d.r + r + 0.03;
+        const q = { id, x: d.x - ny * s * off, y: d.y + nx * s * off, r, m: 0.45, o: d.o, k: d.k, vx: -ny * s * 24, vy: nx * s * 24, spin: 0, kicks: 0, out: null };
+        this.discs.push(q); this.live.push(q);
+      });
+      this.emit('birth', 30, d.x, d.y, d);
+    }
+    this.births = null;
+  }
+
+  /** A gentle pull towards the nearest opposing disc. */
+  chase(d) {
+    let best = null, near = Infinity;
+    for (const q of this.live) {
+      if (q.o === d.o || q.o < 0) continue;
+      const l = (q.x - d.x) * (q.x - d.x) + (q.y - d.y) * (q.y - d.y);
+      if (l < near) { near = l; best = q; }
+    }
+    if (!best) return;
+    const l = Math.sqrt(near) || 1, a = this.w.friction * d.seek * DT;
+    d.vx += (best.x - d.x) / l * a; d.vy += (best.y - d.y) / l * a;
   }
 
   hitPeg(d, p, index) {
@@ -188,6 +248,7 @@ export class Sim {
       if (this.pegHits.length < 400) this.pegHits.push([index, d.id]);
       this.emit(p.kick ? 'bumper' : 'peg', -vn, p.x, p.y, index);
       d.x += d.vx * t; d.y += d.vy * t;
+      if (d.sticky || d.bomb) this.touched(d, nx, ny);
     } else {
       d.x = p.x + nx * R; d.y = p.y + ny * R;
     }
@@ -210,7 +271,7 @@ export class Sim {
       const o = holes[h];
       const dx = d.x - o.x, dy = d.y - o.y;
       const q = (dx * dx + dy * dy) / (o.r * o.r);
-      if (q >= 1) continue;
+      if (q >= 1 || d.r > o.r * 1.4) continue;   // too fat for the hole
       const v = Math.sqrt(d.vx * d.vx + d.vy * d.vy);
       if (q < o.sure * o.sure || v < o.vc * Math.sqrt(1 - q)) {
         d.out = 'hole'; d.hole = h;
