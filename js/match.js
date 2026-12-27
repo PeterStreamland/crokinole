@@ -36,7 +36,7 @@ export class Match {
   // Turn flow ------------------------------------------------------------
   beginTurn() {
     const { g, state } = this;
-    this.sim = null; this.pending = null; this.thinking = null; this.power = 0; this.remote = null; this.pull = null;
+    this.sim = null; this.pending = null; this.thinking = null; this.power = 0; this.remote = null; this.pull = null; this.spin = 0;
     this.ui.hud(this);
     if (this.queue.length) return this.applyRemote(this.queue.shift());
     if (state.phase === 'over') { this.rotKeep = true; this.cardTimer = setTimeout(() => this.ui.over(this), 900); return; }
@@ -47,7 +47,6 @@ export class Match {
     this.place = g.placement(state);
     this.clock = this.kind === 'online' ? TURN_SECS : 0;
     this.warned = 0; this.waited = 0; this.nagged = false;
-    this.spin = 0;
     if (this.place.type === 'arc') {
       let off = 0;
       for (const a of [0, 5, -5, 10, -10, 16, -16, 22, -22, 30, -30, 38, -38]) if (Math.abs(a) <= this.place.half && g.canPlace(state, polar(this.place.r, this.place.center + a))) { off = a; break; }

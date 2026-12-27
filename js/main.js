@@ -462,7 +462,7 @@ const ui = {
   },
 };
 function drawSpin(m) {
-  $('spin').replaceChildren(...seg(null, [{ v: -1, t: 'Bend left' }, { v: 0, t: 'Straight' }, { v: 1, t: 'Bend right' }], m.spin, v => { m.spin = v; m.touched(); }).children);
+  $('spin').replaceChildren(...seg(null, [{ v: -1, t: 'Bend left' }, { v: 0, t: 'Straight' }, { v: 1, t: 'Bend right' }], m.spin, v => { m.spin = v; m.touched(); drawSpin(m); }).children);
 }
 
 // Online -----------------------------------------------------------------
