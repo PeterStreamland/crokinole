@@ -45,7 +45,7 @@ Physics uses only operations that give identical results in every browser, so bo
 1. Add an entry to `DISCS` in `js/skins.js`: colours, a brow and mouth, and optional `paint` (behind the face) and `over` (in front) drawings for their disc.
 2. Draw their full body in `BODIES` in `js/cast.js`, add a colour for their speech to `SPEECH`, and a crop position to `bust` in `js/scene.js`. Everything is drawn as shapes and turned into pixel art by `js/pixel.js`.
 3. Add where their eyes, nose, mouth and hat line are to `HEADS` in `js/cast.js`, so disguises and the evil twin's moustache fit.
-4. Add a voice with the same id in `js/lines.js`. The top of that file says when each kind of line is used. Give everyone else a `vs` line for them too, and give the discs some `digs` at them in `js/gob.js`.
+4. Add a voice with the same id in `js/lines.js`. The top of that file says when each kind of line is used. Give everyone else a `vs` line for them too, add an argument with everyone to `ROWS` (both ways round), and give the discs some `digs` at them in `js/gob.js`.
 5. Run `npm test`, which checks no lines are missing.
 
 ## Shooting

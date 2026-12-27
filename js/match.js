@@ -5,7 +5,7 @@ import { think } from './ai.js';
 import { play, buzz, wake } from './audio.js';
 import { profile, bump } from './profile.js';
 import { pullPower, pullLength, sway, roomFor, HANDS } from './aim.js';
-import { shout, pick, voice, versus } from './lines.js';
+import { shout, pick, voice, versus, rows } from './lines.js';
 import { GOB } from './gob.js';
 
 const TURN_SECS = 45;
@@ -14,7 +14,7 @@ const norm = a => Math.atan2(Math.sin(a), Math.cos(a));
 export class Match {
   /**
    * o: { g, state, kind: 'local'|'cpu'|'online', me, skins, names, level, guide, online, view, ui }
-   * ui: { hud(m), say(seat, text), card(m, done), over(m), toast(text), slid(m), zoomed(m) }
+   * ui: { hud(m), say(seat, text), busy(), card(m, done), over(m), toast(text), slid(m), zoomed(m) }
    */
   constructor(o) {
     Object.assign(this, o);
@@ -47,7 +47,7 @@ export class Match {
     }
     this.place = g.placement(state);
     this.clock = this.kind === 'online' ? TURN_SECS : 0;
-    this.warned = 0; this.waited = 0; this.nagged = false; this.heckleAt = 3.5 + Math.random() * 4;
+    this.warned = 0; this.waited = 0; this.nagged = false; this.heckleAt = 3.5 + Math.random() * 4; this.rowAt = Math.random() < 0.4 ? 1.5 + Math.random() * 2 : Infinity;
     if (this.place.type === 'arc') {
       let off = 0;
       for (const a of [0, 5, -5, 10, -10, 16, -16, 22, -22, 30, -30, 38, -38]) if (Math.abs(a) <= this.place.half && g.canPlace(state, polar(this.place.r, this.place.center + a))) { off = a; break; }
@@ -193,9 +193,17 @@ export class Match {
     if (Math.random() < 0.5) this.quip(up, 'ahead', 1, 900); else this.quip(other(up), 'behind', 1, 900);
   }
 
+  /** The two of them have a go at each other. Every argument gets an airing before any comes round again. */
+  squabble() {
+    if (!this.rows?.length) this.rows = rows(this.skins).map(r => [Math.random(), r]).sort((a, b) => a[0] - b[0]).map(r => r[1]);
+    const [seat, open, reply] = this.rows.pop();
+    this.ui.say(seat, open); this.ui.say(other(seat), reply);
+  }
+
   /** Whoever is waiting gets bored. */
   nag(dt) {
     this.waited += dt;
+    if (this.waited > this.rowAt && !this.pull && !this.ui.busy()) { this.rowAt = Infinity; this.heckleAt = Math.max(this.heckleAt, this.waited + 6); this.squabble(); }
     if (this.waited > this.heckleAt && !this.pull) { this.heckleAt = this.waited + 7 + Math.random() * 6; this.heckle(); }
     if (this.nagged || this.waited < 11) return;
     this.nagged = true;

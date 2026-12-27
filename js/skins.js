@@ -12,7 +12,7 @@ const text = (c, r, t, y, size, s) => { c.fillStyle = s; c.font = `${r * size}px
  * group is the colour family, used to stop two players looking alike.
  */
 export const DISCS = [
-  { id: 'ryan', name: 'Sticky Ryan', bio: 'Currently helping police with their enquiries into certain offences. Says it’s a mix-up. Won’t say what with.', group: 'sludge', base: '#b3a63a', edge: '#5a5010', eyes: 'squint', mouth: 'leer',
+  { id: 'ryan', name: 'Sticky Ryan', bio: 'Sacked from his job at a school. Helping police with their enquiries into certain offences. Won’t discuss either.', group: 'sludge', base: '#b3a63a', edge: '#5a5010', eyes: 'squint', mouth: 'leer',
     paint: (c, r) => { for (const [x, y] of [[-0.6, 0.12], [-0.46, 0.3], [0.6, 0.16], [0.48, 0.32], [-0.62, 0.36], [0.64, 0.38]]) dot(c, x * r, y * r, r * 0.045, '#5a5010');
       // Slicked down with something. Probably not gel.
       c.fillStyle = '#2c1d18'; c.beginPath(); c.moveTo(-0.92 * r, -0.36 * r); c.quadraticCurveTo(-0.7 * r, -1.02 * r, 0, -0.98 * r); c.quadraticCurveTo(0.7 * r, -1.02 * r, 0.92 * r, -0.36 * r); c.quadraticCurveTo(0.5 * r, -0.72 * r, -0.1 * r, -0.6 * r); c.quadraticCurveTo(-0.6 * r, -0.6 * r, -0.92 * r, -0.36 * r); c.fill();
@@ -25,7 +25,7 @@ export const DISCS = [
       c.fillStyle = '#26242c'; c.beginPath(); c.roundRect(-0.42 * r, 0.52 * r, 0.84 * r, 0.44 * r, r * 0.08); c.roundRect(-0.16 * r, 0.43 * r, 0.32 * r, 0.14 * r, r * 0.04); c.fill();
       dot(c, 0, 0.75 * r, 0.2 * r, '#8b8f9c'); dot(c, 0, 0.75 * r, 0.14 * r, '#0c1a38'); dot(c, -0.04 * r, 0.7 * r, 0.045 * r, '#cfe6ff'); dot(c, 0.31 * r, 0.62 * r, 0.05 * r, '#ff4a3d');
     } },
-  { id: 'karl', name: 'Karl with a K', bio: 'Always eating a biscuit. Never once offered you one.', group: 'tan', base: '#f0b088', edge: '#8e4c2a', brow: 'guard', mouth: 'chew',
+  { id: 'karl', name: 'Karl with a K', bio: 'Fattened up his ex-wife on nine pies a day. Never once offered her a biscuit. You’re not getting one either.', group: 'tan', base: '#f0b088', edge: '#8e4c2a', brow: 'guard', mouth: 'chew',
     over: (c, r) => {
       c.save(); c.translate(0.36 * r, 0.56 * r); c.rotate(-0.3);
       c.fillStyle = '#7c4a17'; c.beginPath(); c.arc(0, 0, 0.36 * r, 0, TAU); c.fill();
@@ -35,7 +35,7 @@ export const DISCS = [
       c.restore();
       for (const [x, y] of [[-0.42, 0.42], [-0.3, 0.7], [-0.52, 0.62], [-0.12, 0.8], [-0.2, 0.34]]) dot(c, x * r, y * r, 0.05 * r, '#a5641f');
     } },
-  { id: 'aaron', name: 'Aaron Gossage', bio: 'Has read the rulebook. Will read it to you.', group: 'grey', base: '#eef0f4', edge: '#23242b', brow: 'stern', mouth: 'none', ref: true,
+  { id: 'aaron', name: 'Aaron Gossage', bio: 'Hates to be that guy. Is always, without exception, that guy.', group: 'grey', base: '#eef0f4', edge: '#23242b', brow: 'stern', mouth: 'none', ref: true,
     paint: (c, r) => { c.save(); c.beginPath(); c.arc(0, 0, r, 0, TAU); c.clip(); c.fillStyle = '#23242b'; for (const x of [-0.95, -0.48, 0, 0.48, 0.95]) c.fillRect((x - 0.11) * r, 0.26 * r, 0.22 * r, r); c.restore(); },
     over: (c, r) => {
       c.strokeStyle = '#ee2f3c'; c.lineWidth = 0.07 * r; c.beginPath(); c.moveTo(-0.2 * r, 0.5 * r); c.quadraticCurveTo(-0.7 * r, 0.6 * r, -0.86 * r, 0.24 * r); c.stroke();
@@ -56,7 +56,7 @@ export const DISCS = [
       c.strokeStyle = '#ffd24a'; c.lineWidth = 0.045 * r; c.beginPath(); c.moveTo(-0.76 * r, -0.3 * r); c.quadraticCurveTo(-0.86 * r, 0.3 * r, -0.5 * r, 0.62 * r); c.moveTo(0.76 * r, -0.3 * r); c.quadraticCurveTo(0.86 * r, 0.3 * r, 0.5 * r, 0.62 * r); c.stroke();
       c.fillStyle = '#fff'; c.fillRect(-0.24 * r, 0.7 * r, 0.48 * r, 0.2 * r); c.fillStyle = '#c21f4c'; c.fillRect(-0.18 * r, 0.77 * r, 0.36 * r, 0.06 * r);
     } },
-  { id: 'lauren', name: 'Lauren', bio: 'Is being oppressed by this board, right now, as we speak.', group: 'purple', base: '#b57bff', edge: '#4a1c8f', brow: 'angry', mouth: 'shout',
+  { id: 'lauren', name: 'Lauren', bio: 'Hates men. Rants about trans people until everyone leaves. Thinks the board is oppressing her.', group: 'purple', base: '#b57bff', edge: '#4a1c8f', brow: 'angry', mouth: 'shout',
     paint: (c, r) => { poly(c, r, [[-0.86, -0.3], [-0.74, -0.68], [-0.4, -0.94], [0.1, -1], [0.55, -0.84], [0.86, -0.42], [0.5, -0.56], [0.2, -0.5], [-0.1, -0.62], [-0.5, -0.46]], '#19c98b'); },
     over: (c, r) => {
       c.save(); c.translate(0.5 * r, 0.5 * r); c.rotate(-0.25); c.strokeStyle = '#14121c'; c.lineWidth = 0.05 * r; c.lineJoin = 'round';

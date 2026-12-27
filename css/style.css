@@ -187,7 +187,7 @@ dialog::backdrop{background:rgba(12,6,34,.72)}
 /* Short phones */
 @media(max-height:760px){
   .screen{gap:8px}.logo canvas{width:min(100%,33vh)}.game p{font-size:20px}.game h3{font-size:36px}
-  .btn.big{min-height:52px;font-size:31px}.btn{min-height:44px;font-size:25px}.speech{font-size:24px}#who-bio{font-size:19px}.stat{font-size:19px}.stat span:last-child{height:8px}
+  .btn.big{min-height:52px;font-size:31px}.btn{min-height:44px;font-size:25px}.speech{font-size:24px}#who-bio{font-size:19px}#who-line{font-size:20px}.stat{font-size:19px}.stat span:last-child{height:8px}
   .names b{font-size:25px}.picker{gap:7px}.picker button{min-height:36px;font-size:21px;padding:2px 9px}.roster{gap:7px}.dossier{padding:5px 10px;gap:4px}.mini .btn{min-height:42px}.slide,.slide i{height:46px}.slide i{width:46px;left:calc(var(--x)*(100% - 46px))}
 }
 @media(max-height:700px){#who-bio{display:none}}

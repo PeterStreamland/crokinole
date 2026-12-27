@@ -5,7 +5,7 @@ import { makeShot, setup, polar, speedOf } from '../js/games/common.js';
 import { ringValue } from '../js/games/crokinole.js';
 import { thinkNow } from '../js/ai.js';
 import { DISCS, BOARDS, pair, discById } from '../js/skins.js';
-import { VOICES, voice } from '../js/lines.js';
+import { ROWS, VOICES, rows, voice } from '../js/lines.js';
 import { DISGUISES, DEATHS, dress } from '../js/silly.js';
 import { GOB } from '../js/gob.js';
 import { pegsFor, LAYOUT_IDS } from '../js/games/layouts.js';
@@ -177,6 +177,7 @@ test('every character has a full script and nobody clashes', () => {
     for (const k of ['chosen', 'dither', 'miss20', 'peg', 'own', 'carnage', 'behind', 'ahead', 'last', 'choke', 'streak', 'welly', 'dying']) assert.ok(v[k].length >= 2, `${d.id} ${k}`);
     for (const o of DISCS) assert.ok(v.vs[o.id], `${d.id} has nothing to say to ${o.id}`);
     assert.ok(v.win && v.lose);
+    for (const o of DISCS) assert.ok(ROWS[`${d.id}>${o.id}`]?.every(r => r.length === 2), `${d.id} never starts on ${o.id}`);
     if (d.ref) assert.ok(v.fouls.length);
     if (d.doubts) for (const k of [20, 15, 10, 5, 'other']) assert.ok(v.doubt[k].length);
     if (d.accuses) assert.ok(v.accuse.length);
@@ -184,7 +185,7 @@ test('every character has a full script and nobody clashes', () => {
   for (const d of DISCS) assert.ok(GOB.digs[d.id]?.length > 1, `discs have nothing rude to say about ${d.id}`);
   for (const d of DISGUISES.slice(1)) assert.ok(GOB.wear[d.id]?.length, d.id);
   for (const [k, v] of Object.entries(GOB)) if (Array.isArray(v)) { assert.equal(new Set(v.map(String)).size, v.length, k); for (const l of v.flat()) assert.ok(l.length < 62, `too long for a bubble: ${l}`); }
-  for (const a of DISCS) for (const b of DISCS) { const [x, y] = pair(a.id, b.id); assert.notEqual(x.base, y.base); assert.notEqual(x.group, y.group); assert.ok(voice(y)); assert.equal(!!y.evil, a.id === b.id, 'only a double is evil'); assert.ok(!x.evil); }
+  for (const a of DISCS) for (const b of DISCS) { const [x, y] = pair(a.id, b.id); assert.notEqual(x.base, y.base); assert.notEqual(x.group, y.group); assert.ok(voice(y)); assert.equal(!!y.evil, a.id === b.id, 'only a double is evil'); assert.ok(!x.evil); assert.ok(rows([x, y]).some(r => r[0] === 0)); }
   assert.equal(discById('nobody').id, DISCS[0].id);
   const ids = [...DISCS, ...BOARDS, ...DISGUISES, ...DEATHS].map(b => b.id);
   assert.equal(new Set(ids).size, ids.length, 'unlocks are tracked by id, so ids must be unique');

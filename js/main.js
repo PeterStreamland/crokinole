@@ -9,7 +9,7 @@ import { Match } from './match.js';
 import { Online } from './online.js';
 import { newCode, cleanCode, customRelay } from './net.js';
 import { play, wake, buzz } from './audio.js';
-import { voice, pick, versus } from './lines.js';
+import { voice, pick, versus, rows } from './lines.js';
 import { pixelate } from './pixel.js';
 import { Scene, bust, logo } from './scene.js';
 import { SPEECH } from './cast.js';
@@ -412,6 +412,7 @@ function launch(o, splash = true) {
   z.hidden = false;
   const chat = [versus(o.skins[0], o.skins[1]) ?? pick(voice(o.skins[0]).intro), pick(voice(o.skins[1]).intro)];
   if (Math.random() < 0.5) { chat[0] = pick(voice(o.skins[0]).intro); chat[1] = versus(o.skins[1], o.skins[0]) ?? chat[1]; }
+  if (Math.random() < 0.5) { const [, open, reply] = pick(rows(o.skins).filter(r => r[0] === 0)); chat[0] = open; chat[1] = reply; }
   [...z.querySelectorAll('.half')].forEach((h, p) => {
     h.querySelector('b').textContent = titles(o.skins)[p];
     const l = h.querySelector('p'); l.textContent = chat[p]; l.style.color = tint(o.skins[p]);
@@ -462,6 +463,7 @@ const ui = {
     $('clock').textContent = `${t}s`; $('clock').classList.toggle('hot', t <= 10);
   },
   say: speak,
+  busy: () => !!talking,
   zoomed(m) { $('zoom-out').hidden = m.view.zoom <= 1.01; $('zoom-in').hidden = m.view.zoom >= 2.59; },
   react(p, mood) { scene.react(p, mood, 2200); },
   toast(text, kind = 'info') {
