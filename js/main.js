@@ -428,11 +428,6 @@ function launch(o, splash = true) {
 }
 
 let toastTimer;
-const HINTS = {
-  arc: 'Slide your disc into place, then pull back on the board and let go.',
-  fixed: 'Pull back on the board and let go. Drag the wooden rim to spin it.',
-  pick: 'Pull back from one of your discs and let go.',
-};
 const ui = {
   hud(m) {
     const h = m.g.hud(m.state), playing = m.state.phase === 'aim';
@@ -455,9 +450,6 @@ const ui = {
     const mine = m.isMine() && playing;
     document.querySelector('.controls').classList.toggle('off', !mine);
     const place = playing ? m.g.placement(m.state).type : null;
-    const who = m.names[m.state.turn];
-    $('hint').textContent = !playing ? '' : mine ? (m.kind === 'local' ? `${who}: ` : '') + HINTS[place]
-      : m.kind === 'cpu' ? `${who} is thinking. Probably.` : `Waiting for ${who} to flick.`;
     $('slide').hidden = m.g.id === 'knockout';
     $('slide').style.visibility = place && place !== 'arc' ? 'hidden' : '';
     if (place === 'arc') portrait($('slide').querySelector('canvas'), m.skins[mine || m.kind === 'local' ? m.state.turn : m.me]);
