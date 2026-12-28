@@ -1,5 +1,5 @@
 // The story mode screen. js/story.js has the rules and the words; this shows them and starts the puzzles.
-import { WORLDS, PER, NEED, INTRO, TWIST, HOUSE, SCORING, MISSED, goalText, newTale, okTale, solved, stars, puzzleOpen, bossOpen, worldOpen, nextPuzzle, tried, levelOf, levelFor } from './story.js';
+import { WORLDS, PER, NEED, INTRO, TWIST, HOUSE, SCORING, NAG, PRESS, goalText, newTale, okTale, solved, stars, puzzleOpen, bossOpen, worldOpen, nextPuzzle, tried, helped, tell, levelOf, levelFor } from './story.js';
 import { TWISTS } from './games/twists.js';
 import { puzzle, boss } from './games/puzzle.js';
 import { boardById, discById, pair } from './skins.js';
@@ -8,7 +8,6 @@ import { bust } from './scene.js';
 import { voice } from './lines.js';
 
 const HATS = DISGUISES.filter(d => !['trophy', 'sleuth'].includes(d.id));   // those have to be earned
-const HINT_AFTER = 3;
 
 export function makeTale(ui) {
   const { $, el, click, button, openSheet, closeSheet, pick, actor, profile, save, bump, play } = ui;
@@ -63,7 +62,7 @@ export function makeTale(ui) {
     } else {
       const [title, line] = w.puzzles[at], n = t.done[w.id][at], left = NEED - solved(t, w.id);
       body(h(`${at + 1}. ${title}`), said(w, line), p(goal(w, at), 'goal'), ...ownRule(w, at),
-        p(n === 2 ? 'Solved first go. Show-off.' : n ? 'Solved.' : bossOpen(t, w.id) ? `You can skip this and go and play ${nameOf(w)} if you like.` : `Solve ${left} more to get a match with ${nameOf(w)}.`, 'soft'));
+        p(n === 2 ? 'Solved first go. Show-off.' : n ? (helped(t, w.id, at) ? 'Solved, with the answers in front of you.' : 'Solved.') : bossOpen(t, w.id) ? `You can skip this and go and play ${nameOf(w)} if you like.` : `Solve ${left} more to get a match with ${nameOf(w)}.`, 'soft'));
       foot(button(n ? 'Play it again' : 'Play', 'yellow big', () => go(at)), maps());
     }
     ui.restage(world().id);
@@ -106,25 +105,39 @@ export function makeTale(ui) {
     open() { ui.show('tale'); draw(); },
     /** A puzzle has just ended, one way or the other. */
     puzzled(m, won) {
-      const t = tale(), { w: id, i } = m.tale, w = WORLDS.find(q => q.id === id), had = t.done[id][i], n = tried(t, id, i, won);
+      const t = tale(), { w: id, i } = m.tale, w = WORLDS.find(q => q.id === id), had = t.done[id][i], n = tried(t, id, i, won), cheat = !had && helped(t, id, i);
       if (!won) { save(); return m.again(start(i)); }
       if (!had) bump('puzzled');
       save();
       play('win');
       const after = nextPuzzle(t, id), ready = bossOpen(t, id) && !t.beat[id], more = after < PER && puzzleOpen(t, id, i + 1) && i + 1 < PER && !t.done[id][i + 1] ? i + 1 : after;
-      openSheet(el('h2', { textContent: n === 1 ? 'First go!' : had ? 'Did it again!' : 'Solved!' }), p(n === 1 ? 'Get you. That’s a gold number.' : n < 6 ? `It took you ${n} goes.` : `It took you ${n} goes. Nobody needs to know.`, 'fine'), said(w, pick(voice(m.skins[1]).hurt)),
+      openSheet(el('h2', { textContent: cheat ? 'Solved. Sort of.' : n === 1 ? 'First go!' : had ? 'Did it again!' : 'Solved!' }), p(cheat ? 'You copied. Everybody saw.' : n === 1 ? 'Get you. That’s a gold number.' : n < 6 ? `It took you ${n} goes.` : `It took you ${n} goes. Nobody needs to know.`, 'fine'), said(w, pick(voice(m.skins[1]).hurt)),
         ...(more < PER ? [button('Next puzzle', 'yellow big', () => { shut(); go(more); })] : []),
         ...(ready ? [button(`Play ${nameOf(w)}`, more < PER ? '' : 'yellow big', () => { shut(); at = PER; step = 'puzzle'; it.open(); })] : []),
         button('Back to the story', '', () => { shut(); at = more; step = 'puzzle'; it.open(); }));
       ui.onClose(() => { at = more; step = 'puzzle'; it.open(); });
     },
-    /** Points at a shot that works, once you've earned it. */
-    hint(m) {
-      const t = tale(), { w: id, i } = m.tale, n = t.tries[id]?.[i] ?? 0, s = levelOf(WORLDS.findIndex(q => q.id === id), i).s;
+    /** Starts the puzzle again, whatever is going on. Giving up halfway counts as a go. */
+    reset(m) {
+      if (m.paused || m.state.phase === 'over') return;
+      if (m.pending?.winner === 0) return m.hurry();   // too late, you've done it
+      const { i } = m.tale;
+      if (m.pending || m.state.left[0] < start(i).left[0]) { play('tap'); return it.puzzled(m, false); }
+      play('tap'); m.aimed = null; m.again(start(i));
+    },
+    /** Shows a shot that works, but only after the host has had a proper go at you. */
+    solve(m) {
+      const t = tale(), { w: id, i } = m.tale, w = WORLDS.find(q => q.id === id), nags = NAG[m.skins[1].id.replace('-alt', '')];
+      if (m.paused || m.state.phase === 'over') return;
+      if (!m.told) {
+        m.asked = (m.asked ?? 0) + 1;
+        $('taunt').textContent = PRESS[m.asked] ?? PRESS[0];
+        if (m.asked <= nags.length) { play('bad'); ui.react(1, 'win'); return ui.butIn(1, nags[m.asked - 1]); }
+      }
+      if (m.pending || m.state.left[0] < start(i).left[0]) it.reset(m);
       if (!m.canAct) return;
-      if (n < HINT_AFTER && !t.done[id][i]) return ui.say(1, pick(MISSED));
-      if (m.state.left[0] < s.length) return ui.toast('Hints are only for the first shot');
-      m.showTip(s[0]);
+      tell(t, id, i); save();
+      m.showTip(levelOf(WORLDS.indexOf(w), i).s[0]);
       ui.toast('Follow the arrow, and pull until the dial reaches the blue mark');
     },
     /** The match at the end of a world. won: true, false, or null for a dead heat. */

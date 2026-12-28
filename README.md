@@ -68,6 +68,8 @@ Boards live in `BOARDS` in `js/skins.js`. Some have their own peg layout, kept u
 
 One world per board, 14 in all. Each has nine puzzles that get harder, then a match against whoever runs the place. Solving seven opens the match, and winning it opens the next world and unlocks that board. The puzzles ask for a 20, a clearance, a shot off a peg, a disc parked in the 15, laps of the funnel, and combinations of those, sometimes with something precious that you mustn't touch.
 
+Goes are unlimited. A miss puts you straight back, and touching the board cuts a shot short and starts the next one. Solve shows a shot that works, but the host takes the mick five times first, and you can't get a gold number after looking.
+
 Most worlds change the physics, for the puzzles and the match alike: ice, wind, custard puddles, grease, heavy discs, exploding discs, bouncy pegs, a constant flush, and a coin funnel where discs orbit the hole. In the funnel's match you score 5 for each lap.
 
 - `js/story.js`: the worlds, the words, and what's unlocked when. `js/storyscreen.js` draws it.

@@ -247,7 +247,16 @@ export const HOUSE = { pub: 'Six full pints, right where you want to shoot.', go
 
 export const SCORING = { arcade: 'In the match, going in is worth nothing. You get 5 points for every time your disc goes round before it drops, and nothing at all if it goes off the side.', gold: 'In a Coin Funnel round, it’s 5 points for every time round.' };
 
-export const MISSED = ['Not yet. Miss it three times first, like everybody else.', 'You’ve barely started! Have some self-respect.', 'No hints until you’ve embarrassed yourself properly.', 'I’m enjoying this too much. Keep missing.'];
+/** What you get for pressing Solve, in order. The press after the last one gives in and shows you. */
+export const NAG = {
+  aaron: ['Are you sure? I hate to be that guy, but that’s quitting.', 'Can’t hack it? There’s a form for that. Form 1B: Big Baby.', 'I’ve put this in the book. Under “pathetic”.', 'My nan solved this one. She’s been dead since 2009.', 'Final warning. One more press and it’s official.'],
+  chav: ['You sure, babe? That’s proper tragic.', 'Can’t hack it? You’ve got wrists like a wet chip.', 'OI, EVERYONE! This one needs the ANSWERS!', 'I’ve done this pissed, one shoe on, holding a kebab.', 'Go on then, press it again, you massive fanny.'],
+  karl: ['Are you sure? You don’t look sure. You look hungry. Tough.', 'Can’t hack it? Neither could my ex-wife. Couldn’t get up the stairs.', 'I know the answer. I’m not sharing that either.', 'I’ve had eleven Hobnobs watching this. Better than telly.', 'Once more and I’ll show you. You’re still not getting a biscuit.'],
+  lauren: ['Are you sure? Typical. Get a woman to do all the work.', 'Can’t hack it? That’s the patriarchy for you. All gob, no wrists.', 'This is unpaid emotional labour and I WILL be invoicing.', 'I’ve started a petition about how shit you are at this.', 'Press it once more and you’re going in my podcast.'],
+  maureen: ['Are you sure? I’ll need to see some ID.', 'Can’t hack it? No. You don’t look like you can hack it.', 'Answers are for over-18s. You’re acting about six.', 'I’ve seen a pigeon do this. It bought a scratchcard after.', 'Once more and it’s yours. But I’m telling the whole shop.'],
+  ryan: ['You sure? I’ve got the answer on film. I’ve got everyone on film.', 'Can’t hack it? My solicitor says that to me every morning.', 'Say you never got it from me. I can’t have another charge.', 'Saddest thing I’ve ever photographed. And I’ve done your bins.', 'Press it again and I’ll show you. Cash only. No names.'],
+};
+export const PRESS = ['Solve', 'Sure?', 'Really?', 'Weak', 'Shameful', 'Fine!'];   // what the button says as you go
 
 const N = ['no', 'one', 'both', 'all three', 'all four', 'all five'], TIMES = ['', 'once', 'twice', 'three times', 'four times', 'five times', 'six times'];
 /** Says what a puzzle wants, in plain English. */
@@ -267,6 +276,9 @@ export function goalText({ g, d, n = 1 }, item, items = item) {
 export const newTale = () => ({ at: 0, done: {}, tries: {}, beat: {}, met: {} });
 export const okTale = t => !!t && ['done', 'tries', 'beat', 'met'].every(k => t[k] && typeof t[k] === 'object') && Number.isInteger(t.at) && !!WORLDS[t.at];
 const list = (o, id) => (o[id] ??= Array(PER).fill(0));
+/** Whether you had to be shown how to do it. Looking after you've solved it doesn't count. */
+export const helped = (t, id, i) => !!t.told?.[id]?.[i];
+export const tell = (t, id, i) => { if (!list(t.done, id)[i]) list(t.told ??= {}, id)[i] = 1; };
 export const solved = (t, id) => list(t.done, id).filter(Boolean).length;
 export const stars = (t, id) => list(t.done, id).filter(n => n === 2).length;
 export const puzzleOpen = (t, id, i) => !!list(t.done, id)[i] || i < solved(t, id) + AHEAD;
@@ -278,7 +290,7 @@ export const levelFor = (t, w) => { const l = ['easy', 'medium', 'hard']; return
 /** Counts a go. Says how many you've had at it. */
 export function tried(t, id, i, won) {
   const n = ++list(t.tries, id)[i];
-  if (won) list(t.done, id)[i] = Math.max(list(t.done, id)[i], n === 1 ? 2 : 1);
+  if (won) list(t.done, id)[i] = Math.max(list(t.done, id)[i], n === 1 && !helped(t, id, i) ? 2 : 1);
   return n;
 }
 export const levelOf = (w, i) => PUZZLES[WORLDS[w].id][i];

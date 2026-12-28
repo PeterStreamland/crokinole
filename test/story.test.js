@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PUZZLES } from '../js/puzzles.js';
-import { WORLDS, PER, NEED, TWIST, goalText, newTale, okTale, solved, stars, puzzleOpen, bossOpen, worldOpen, nextPuzzle, tried, levelFor } from '../js/story.js';
+import { WORLDS, PER, NEED, TWIST, goalText, newTale, okTale, solved, stars, puzzleOpen, bossOpen, worldOpen, nextPuzzle, tried, levelFor, tell, helped, NAG, PRESS } from '../js/story.js';
 import { puzzle, boss } from '../js/games/puzzle.js';
 import { TWISTS, GENT } from '../js/games/twists.js';
 import { setup, makeShot, overlaps, polar, DISC_R } from '../js/games/common.js';
@@ -102,6 +102,9 @@ test('progress: puzzles open a few at a time, seven opens the match, and beating
   assert.deepEqual([solved(t, 'maple'), stars(t, 'maple'), nextPuzzle(t, 'maple')], [2, 1, 2]);
   tried(t, 'maple', 0, false); assert.equal(stars(t, 'maple'), 1);
   for (let i = 2; i < NEED; i++) tried(t, 'maple', i, true);
+  const c = newTale(); tell(c, 'maple', 0); assert.equal(tried(c, 'maple', 0, true), 1); assert.ok(helped(c, 'maple', 0) && solved(c, 'maple') === 1 && stars(c, 'maple') === 0);   // no gold for copying
+  tried(c, 'maple', 1, true); tell(c, 'maple', 1); assert.ok(!helped(c, 'maple', 1) && stars(c, 'maple') === 1);
+  for (const d of DISCS) { assert.equal(NAG[d.id]?.length, 5, d.id); for (const l of NAG[d.id]) assert.ok(l.length < 75, l); } assert.equal(PRESS.length, 6);
   const pub = { id: 'x', level: 'medium' }; assert.equal(levelFor(t, pub), 'medium'); assert.equal(levelFor({ lost: { x: 3 } }, pub), 'easy');
   assert.ok(bossOpen(t, 'maple')); t.beat.maple = true; assert.ok(worldOpen(t, 1) && !worldOpen(t, 2));
 });

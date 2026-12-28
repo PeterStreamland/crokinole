@@ -103,6 +103,8 @@ function speak(p, text) {
   lines.push([p, text]);
   if (!talking) nextLine();
 }
+/** Talks over whatever's being said. */
+function butIn(p, text) { clearTimeout(talking); talking = null; lines.length = 0; speak(p, text); }
 function nextLine() {
   const flat = document.body.classList.contains('flat') && current, n = $(flat ? 'far-say' : 'say'), l = lines.shift();
   if (!l) { talking = null; n.hidden = true; return; }
@@ -460,7 +462,8 @@ function launch(o, splash = true) {
   $('taunt').textContent = o.flat ? 'Oi!' : 'Trash talk'; $('taunt').setAttribute('aria-label', 'Trash talk');
   (o.flat ? $('match') : document.body).append($('flash'));
   $('spin').hidden = !o.g.spin;
-  if (o.g.puzzle) { $('taunt').textContent = 'Hint'; $('taunt').removeAttribute('aria-label'); }
+  $('redo').hidden = !o.g.puzzle;
+  if (o.g.puzzle) { $('taunt').textContent = 'Solve'; $('taunt').removeAttribute('aria-label'); }
   const begin = () => { current = new Match({ ...o, view, ui, paused: false }); ui.zoomed(current); };
   if (!splash) return begin();
   const z = $('splash');
@@ -523,6 +526,7 @@ const ui = {
   },
   draft: draftSheet,
   played: flashCard,
+  reset: m => tale.reset(m),
   firing() { $('board').classList.remove('blurry'); },
   clock(m) {
     const t = Math.ceil(m.clock);
@@ -743,11 +747,11 @@ function bindControls() {
 
   click($('zoom-in'), () => current?.zoomBy(1.5));
   click($('zoom-out'), () => current?.zoomBy(current.view.zoom < 1.6 ? 0 : 1 / 1.5));
-  const talk = () => { if (current?.g.puzzle) tale.hint(current); else if (current) current.taunt(current.kind === 'local' ? current.state.turn : current.me); };
-  click($('taunt'), talk); click($('near'), talk);
+  const talk = () => { if (current?.g.puzzle) tale.solve(current); else if (current) current.taunt(current.kind === 'local' ? current.state.turn : current.me); };
+  click($('redo'), () => { if (current) tale.reset(current); }); click($('taunt'), talk); click($('near'), talk);
   for (const p of [0, 1]) $(`plate${p}`).addEventListener('click', () => { wake(); current?.taunt(p); });
   click($('pause'), () => {
-    const g = current.g, perks = g.deck ? current.state.opts.perks : [[], []], cup1 = current.cup, story = current.tale, hint = g.puzzle ? ['Aim, pull back and let go, like in any other game.', 'You start a fresh go as soon as you miss, with your disc and your aim left where they were.', 'After three misses, the Hint button shows you a shot that works.'] : g.help;
+    const g = current.g, perks = g.deck ? current.state.opts.perks : [[], []], cup1 = current.cup, story = current.tale, hint = g.puzzle ? ['Aim, pull back and let go, like in any other game.', 'You get as many goes as you like. Miss, and you’re straight back in with your disc and your aim left where they were.', 'Don’t want to watch it roll? Touch the board and take your next shot.', 'Solve shows you a shot that works. You’ll have to beg.'] : g.help;
     const told = [0, 1].flatMap(p => (perks[p].length ? [el('h3', { textContent: `${current.names[p]}’s perks` }), el('ul', {}, ...perks[p].map(id => el('li', { textContent: `${perkById(id).name}: ${perkById(id).text}` })))] : []));
     openSheet(el('h2', { textContent: g.name }), ...told, ...(told.length ? [el('h3', { textContent: 'Rules' })] : []), el('ul', {}, ...hint.map(t => el('li', { textContent: t }))),
       seg('Sound', [{ v: true, t: 'On' }, { v: false, t: 'Off' }], profile.sound, v => { profile.sound = v; save(); }),
@@ -805,7 +809,7 @@ const cup = makeCup({
   launch(o) { launch({ g: DECK, kind: 'cpu', me: 0, guideMode: profile.guide, cup: true, ...o }, !o.resumed); },
 });
 const tale = makeTale({
-  $, el, click, button, openSheet, closeSheet, goHome, pick, actor, profile, save, bump, play, myFit, say: speak, toast: (...a) => ui.toast(...a),
+  $, el, click, button, openSheet, closeSheet, goHome, pick, actor, profile, save, bump, play, myFit, say: speak, butIn, react: (...a) => ui.react(...a), toast: (...a) => ui.toast(...a),
   show(id) { setting = tale.place(); show(id); },
   restage(where) { setting = where; restage(); },
   onClose(fn) { onSheetClose = fn; },

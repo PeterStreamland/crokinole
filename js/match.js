@@ -61,7 +61,7 @@ export class Match {
     this.swapEnds();
     this.ui.hud(this);
     if (this.queue.length) return this.applyRemote(this.queue.shift());
-    if (state.phase === 'over') { this.rotKeep = true; this.cardTimer = setTimeout(() => this.ui.over(this), 900); return; }
+    if (state.phase === 'over') { this.rotKeep = true; if (g.puzzle && state.winner) return void this.ui.over(this); this.cardTimer = setTimeout(() => this.ui.over(this), g.puzzle ? 500 : 900); return; }
     if (state.phase === 'roundEnd') {
       this.cardTimer = setTimeout(() => this.ui.card(this, () => this.nextRound()), 700);
       return;
@@ -138,6 +138,8 @@ export class Match {
     this.state = state; this.beginTurn(this.aimed); this.tip = this.told;
     if (this.aimed) this.quip(1, 'taunt', 0.35);
   }
+  /** Doesn't wait for a puzzle shot to finish rolling. The result was settled the moment it left your finger. */
+  hurry() { if (this.g.puzzle && this.pending && !this.paused && performance.now() - this.flicked > 200) { this.commit(this.pending); return true; } }
   /** Marks a shot that works: where from, which way, and how far to pull back. */
   showTip(s) {
     this.pos = { x: s[0] / 1e4, y: s[1] / 1e4 }; this.angle = Math.atan2(s[3], s[2]);
@@ -166,6 +168,7 @@ export class Match {
     this.ui.firing();
     this.pending = after;
     this.sim = setup(g, state, shot); this.tip = null;
+    this.flicked = performance.now();
     this.wait = 0; this.acc = 0; this.linger = 0; this.binned = 0; this.near = Infinity; this.welly = shot.p > 930;
     if (this.place.type === 'arc') this.pos = null;
     this.gain = (after.gained ?? [0, 0]).slice();
@@ -519,7 +522,7 @@ export class Match {
     sim.events.length = 0;
     if (sim.done) {
       this.linger += dt;
-      if (this.linger > 0.42) {
+      if (this.linger > (this.g.puzzle && this.pending.winner ? 0.1 : 0.42)) {
         // Discs that get taken off for a foul or a line call meet their end right where they were sitting.
         const keep = new Set(this.pending.discs.map(d => d.id));
         if (!this.pending.redo && (this.pending.phase === 'aim' || this.g.board === 'crokinole')) for (const d of sim.live) if (!keep.has(d.id)) view.remove(d, this.owner(d));
@@ -650,7 +653,7 @@ export class Match {
   bind() {
     const cv = this.view.cv, ac = new AbortController(), o = { signal: ac.signal };
     this.unbind = () => ac.abort();
-    let mode = null, prev = 0, pid = null;
+    let mode = null, prev = 0, pid = null, hurried = false;
     const here = e => { const b = this.corner(cv), p = this.where(e.clientX, e.clientY); return [p[0] - b[0], p[1] - b[1]]; };
     const at = e => this.view.toBoard(...here(e));
     const screenAngle = e => { const p = here(e); return Math.atan2(p[1] - this.view.cy, p[0] - this.view.cx); };
@@ -668,6 +671,7 @@ export class Match {
       }
       if (pid !== null || pinch) return;
       if (this.mark) { mode = 'point'; pid = e.pointerId; this.point(at(e)); return; }
+      hurried = this.hurry();   // the same drag can be the start of your next go
       const p = at(e), near = this.pos && Math.hypot(p.x - this.pos.x, p.y - this.pos.y) < 2.2;
       if (e.button === 2 || e.button === 1 || (!this.canAct && this.view.zoom > 1)) { mode = 'move'; prev = here(e); }
       else if (this.g.spins && Math.hypot(p.x, p.y) > 13.2 && !this.sim && !near) { mode = 'spin'; prev = screenAngle(e); this.spinDrag = true; }
@@ -706,7 +710,7 @@ export class Match {
       const tap = Math.hypot(this.pull.dx, this.pull.dy) < 6, up = e.type === 'pointerup';
       this.letGo(up);
       // Tapping the line moves the disc there.
-      if (tap && up && this.canAct && this.place.type === 'arc') {
+      if (tap && up && !hurried && this.canAct && this.place.type === 'arc') {
         const p = at(e), a = norm(Math.atan2(p.y, p.x) - this.place.center * Math.PI / 180);
         if (Math.abs(Math.hypot(p.x, p.y) - this.place.r) < 1.6 && Math.abs(a) <= this.place.half * Math.PI / 180) { this.putAt(this.place.center * Math.PI / 180 + a); play('tap'); }
       }
@@ -726,6 +730,7 @@ export class Match {
         if (foe) { const n = foe.length, i = foe.findIndex(q => q.id === t.d); this.point(foe[(i + d[0] + d[1] + n) % n]); } else this.point({ x: t.x + d[0] * k * 0.4, y: t.y + d[1] * k * 0.4 });
         return;
       }
+      if (this.g.puzzle && pid === null && !e.repeat && !e.ctrlKey && !e.metaKey && e.key.toLowerCase() === 'r' && !document.querySelector('dialog[open]')) return this.ui.reset(this);
       if (!this.canAct || pid !== null || document.querySelector('dialog[open]')) return;
       const turn = { ArrowLeft: 1, ArrowRight: -1 }[e.key], draw = { ArrowDown: 1, ArrowUp: -1 }[e.key], move = { a: -1, d: 1 }[e.key];
       if (move) { this.slide(move * 1.5); return; }
