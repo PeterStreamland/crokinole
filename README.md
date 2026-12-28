@@ -64,6 +64,18 @@ Boards live in `BOARDS` in `js/skins.js`. Some have their own peg layout, kept u
 
 `js/gob.js` holds everything the discs say. Bubbles disappear as soon as someone pulls back. "Gobby discs" in Settings turns them off.
 
+## Story mode: The Case of the Golden Disc
+
+One world per board, 14 in all. Each has nine puzzles that get harder, then a match against whoever runs the place. Solving seven opens the match, and winning it opens the next world and unlocks that board. The puzzles ask for a 20, a clearance, a shot off a peg, a disc parked in the 15, laps of the funnel, and combinations of those, sometimes with something precious that you mustn't touch.
+
+Most worlds change the physics, for the puzzles and the match alike: ice, wind, custard puddles, grease, heavy discs, exploding discs, bouncy pegs, a constant flush, and a coin funnel where discs orbit the hole. In the funnel's match you score 5 for each lap.
+
+- `js/story.js`: the worlds, the words, and what's unlocked when. `js/storyscreen.js` draws it.
+- `js/games/puzzle.js`: puzzle rules and the end-of-world match. `js/games/twists.js`: the house rules.
+- `js/places.js`: the painted backdrop for each world.
+- `js/puzzles.js`: the layouts, each stored with a shot that solves it. The tests play every one.
+- `tools/puzzles.mjs`: finds the layouts. It tries thousands of shots at random set-ups, works out how often a player with a slightly shaky hand would make the best one, and keeps the layout closest to the difficulty wanted. `tools/plan.mjs` says what each puzzle should ask for. After changing the physics or a house rule, run it again for that world: `node tools/puzzles.mjs maple 9`.
+
 ## Dodgy Deck and the tournament
 
 `js/games/cards.js` is ordinary Crokinole plus a deck. Everybody picks one of three cards at the start of a round (four if they're losing), gets another for a 20, and can play one before each shot. The cards are random, the shots never are. All the luck comes from numbers stored in the match, so both phones deal the same cards, and picking or playing a card travels online as if it were a shot.

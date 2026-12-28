@@ -15,6 +15,7 @@ export const FACE = {
 };
 const POOL = ['#f3b714', '#2160cf', '#d8262f', '#6b3fb5', '#f07a1a', '#0f8f4d', '#8c2331'];
 
+const shooterOf = s => s.shooter;
 function rng(seed) { return () => ((seed = (seed * 16807) % 2147483647) / 2147483647); }
 
 function canvas(size) { const c = document.createElement('canvas'); c.width = c.height = Math.max(2, Math.ceil(size)); return c; }
@@ -129,7 +130,27 @@ const poolPaint = (id, k) => (c, r) => {
   c.fillText(id, 0, r * 0.05);
 };
 /** Colours and pattern for any disc in any game. */
+/** The precious things in each world's puzzles: colour, edge and what's painted on them. */
+const bit = (c, r, x, y, a, b, s, t = 0) => { c.fillStyle = s; c.beginPath(); c.ellipse(x * r, y * r, a * r, b * r, t, 0, TAU); c.fill(); };
+const bar = (c, r, x, y, a, b, s) => { c.fillStyle = s; c.fillRect(x * r, y * r, a * r, b * r); };
+const GEMS = {
+  maple: ['#f4f8ff', '#8aa0c8', (c, r) => { bar(c, r, -0.45, -0.6, 0.9, 1.2, '#2f6fd0'); bar(c, r, -0.3, -0.38, 0.6, 0.12, '#fff'); bar(c, r, -0.3, -0.08, 0.6, 0.12, '#fff'); bar(c, r, -0.3, 0.22, 0.4, 0.12, '#fff'); }],
+  pub: ['#f4f0e2', '#a8a08c', (c, r) => { bar(c, r, -0.56, -0.18, 1.12, 0.36, '#c98a1a'); bar(c, r, -0.52, -0.16, 1.04, 0.24, '#ffd24a'); }],
+  custard: ['#d29a4c', '#7a4a1a', (c, r) => { for (const [x, y] of [[-0.4, -0.3], [0.3, -0.45], [0.45, 0.2], [-0.1, 0.05], [-0.45, 0.4], [0.1, 0.55]]) bit(c, r, x, y, 0.13, 0.1, '#7a4a1a'); }],
+  golf: ['#ffffff', '#9aa0ac', (c, r) => { for (const [x, y] of [[-0.4, -0.3], [0, -0.45], [0.4, -0.3], [-0.2, 0], [0.22, 0], [-0.42, 0.3], [0, 0.42], [0.42, 0.3]]) bit(c, r, x, y, 0.1, 0.1, '#c0c6d2'); }],
+  arctic: ['#cfeaf6', '#6a9ac0', (c, r) => { bar(c, r, -0.6, -0.24, 1.2, 0.48, '#c06a14'); bar(c, r, -0.55, -0.22, 1.1, 0.34, '#ffa53c'); }],
+  midnight: ['#23252e', '#08080c', (c, r) => { bit(c, r, 0, 0, 0.6, 0.6, '#5a6078'); bit(c, r, 0, 0, 0.46, 0.46, '#3fa0e0'); bit(c, r, -0.15, -0.18, 0.14, 0.11, '#fff'); }],
+  pizza: ['#6f9a2a', '#38520c', (c, r) => { bit(c, r, 0, 0, 0.36, 0.36, '#d8301c'); bit(c, r, -0.45, -0.45, 0.16, 0.1, '#c4e07a', -0.7); }],
+  arcade: ['#d8814a', '#7a3a14', (c, r) => { c.strokeStyle = '#ffc08a'; c.lineWidth = r * 0.1; circle(c, r * 0.72); c.stroke(); c.fillStyle = '#5a2408'; c.font = `${r * 0.95}px "Lilita One", sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('2p', 0, r * 0.05); }],
+  rosewood: ['#e0b040', '#7a5408', (c, r) => { bit(c, r, 0, 0, 0.7, 0.7, '#cfeaf6'); bit(c, r, -0.22, -0.22, 0.26, 0.14, '#fff', -0.7); }],
+  lava: ['#f6d9a0', '#a87430', (c, r) => { for (const [x, y, a] of [[-0.35, -0.2, 0.2], [0.3, -0.35, 0.16], [0.25, 0.3, 0.22], [-0.25, 0.42, 0.15]]) bit(c, r, x, y, a, a * 0.8, '#b8702a'); }],
+  lavvy: ['#2f7fe0', '#0f3a80', (c, r) => { bit(c, r, 0, 0, 0.6, 0.6, '#58b0ff'); for (const [x, y] of [[-0.25, -0.2], [0.2, -0.28], [0.05, 0.2]]) bit(c, r, x, y, 0.13, 0.13, '#cfeaff'); }],
+  darts: ['#c8ccd8', '#5a6070', (c, r) => { bit(c, r, 0.1, 0.1, 0.42, 0.42, '#26262c'); bar(c, r, -0.62, -0.32, 0.8, 0.3, '#26262c'); bit(c, r, 0.12, 0.1, 0.16, 0.16, '#ffc92e'); }],
+  disco: ['#8a5a34', '#4a2a14', (c, r) => { bar(c, r, -0.46, -0.52, 0.92, 1.1, '#fff'); bar(c, r, -0.18, -0.66, 0.36, 0.22, '#aab0bd'); bar(c, r, -0.32, -0.26, 0.64, 0.09, '#d8402f'); bar(c, r, -0.32, 0, 0.4, 0.09, '#8f9ad0'); }],
+  gold: ['#ffd21f', '#9a6a00', (c, r) => { bit(c, r, 0, 0.05, 0.42, 0.55, '#ffe98a'); bit(c, r, -0.14, -0.2, 0.1, 0.16, '#fff'); }],
+};
 export function faceOf(d, skins, striker) {
+  if (d.k.startsWith('gem-')) return [...GEMS[d.k.slice(4)], d.k];
   if (d.k === 'striker') { const s = striker ?? skins[0]; return [s.base, '#ffffff', s.paint, `st-${s.id}`]; }
   if (d.k === 'd') { const s = skins[d.o]; return [s.base, s.edge, s.paint, s.id]; }
   if (d.k === 'a') return [POOL[(d.id - 1) % 7], '#2a2a33', poolPaint(d.id, 'a'), `p${d.id}`];
@@ -323,6 +344,7 @@ export class Renderer {
       if (aura) { const [x, y] = this.toScreen(d.x, d.y); c.globalAlpha = 0.45 + 0.3 * Math.sin(this.now * 9); c.fillStyle = aura; circle(c, d.r * scale * (1.35 + 0.12 * Math.sin(this.now * 9)), x, y); c.fill(); }
       c.globalAlpha = d.ghost ? 0.5 : 1; this.drawAt(d, skins, striker); c.globalAlpha = 1;
     }
+    if (this.g.twist?.(state) === 'bombs') for (const d of all) if (d.o >= 0 && d !== scene.ghost && d.id !== shooterOf(scene)) this.fuse(d);
     if (scene.faces) this.drawFaces(all, scene);
 
     if (scene.glow) {
@@ -336,6 +358,7 @@ export class Renderer {
       }
     }
 
+    if (scene.tip) this.drawTip(c, scene.tip, scene.pull);
     this.over(c, scene);
     for (const p of this.fx) {
       p.t += dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.94; p.vy *= 0.94;
@@ -359,6 +382,29 @@ export class Renderer {
     this.pops = this.pops.filter(p => p.t < 1.3);
   }
 
+  /** A lit fuse, for discs that go bang. */
+  fuse(d) {
+    const c = this.c, [x, y] = this.toScreen(d.x, d.y), R = d.r * this.scale, ex = x + R * 1.05, ey = y - R * 1.25;
+    c.strokeStyle = '#2a1a22'; c.lineWidth = R * 0.24; c.lineCap = 'round'; c.beginPath(); c.moveTo(x + R * 0.55, y - R * 0.6); c.quadraticCurveTo(x + R * 0.7, y - R * 1.2, ex, ey); c.stroke();
+    c.strokeStyle = '#e8d8b0'; c.lineWidth = R * 0.12; c.stroke();
+    const k = this.calm ? 1 : 0.8 + 0.35 * Math.sin(this.now * 21 + d.id * 2);
+    c.fillStyle = '#ff7a2c'; circle(c, R * 0.3 * k, ex, ey); c.fill(); c.fillStyle = '#fff3c9'; circle(c, R * 0.15 * k, ex, ey); c.fill();
+  }
+  /** A shot that works: which way to go, and a mark on the power dial to pull back to. */
+  drawTip(c, { x, y, a, p }, pull, r = 0.75) {
+    const [px, py] = this.toScreen(x, y), s = this.scale, R = (r + 0.42) * s;
+    c.save(); c.translate(px, py); c.lineCap = 'round';
+    for (const [w, col] of [[7, '#1a0b2c'], [3.5, '#7ff0ea']]) {
+      c.strokeStyle = col; c.lineWidth = w;
+      c.save(); c.rotate(a + this.rot); c.beginPath(); c.moveTo(R * 1.35, 0); c.lineTo(5 * s, 0); c.lineTo(4.3 * s, -0.6 * s); c.moveTo(5 * s, 0); c.lineTo(4.3 * s, 0.6 * s); c.stroke(); c.restore();
+    }
+    if (pull) c.translate(...this.toScreen(pull.x, pull.y).map((v, i) => v - [px, py][i]));
+    c.rotate((pull?.a ?? a) + this.rot + Math.PI);   // the dial starts from wherever you're pulling
+    if (!pull) { c.lineCap = 'butt'; c.strokeStyle = 'rgba(8,12,50,.75)'; c.lineWidth = Math.max(5, s * 0.42); circle(c, R); c.stroke(); c.strokeStyle = 'rgba(127,240,234,.55)'; c.beginPath(); c.arc(0, 0, R, 0, TAU * p); c.stroke(); }
+    c.rotate(TAU * p); for (const [w, col] of [[9, '#1a0b2c'], [5, '#7ff0ea']]) { c.lineCap = 'butt'; c.strokeStyle = col; c.lineWidth = w; c.beginPath(); c.moveTo(R - s * 0.45, 0); c.lineTo(R + s * 0.62, 0); c.stroke(); }
+    c.restore();
+  }
+
   drawAt(d, skins, striker, k = 1) {
     const [x, y] = this.toScreen(d.x, d.y), sp = this.sprite(d, skins, striker), w = sp.width * k * this.zoom, q = v => Math.round(v * this.dpr) / this.dpr;
     this.stamp(sp, x, y, q(x - w / 2), q(y - w / 2), w, this.lean(d));
@@ -375,7 +421,7 @@ export class Renderer {
   drawFaces(all, { skins, striker, shooter, focus }) {
     const c = this.c, movers = all.filter(d => d.vx || d.vy);
     for (const d of all) {
-      if (d.k === '8' || d.k === 'a' || d.k === 'b') continue;
+      if (d.k === '8' || d.k === 'a' || d.k === 'b' || d.k.startsWith('gem')) continue;
       const who = d.k === 'striker' ? striker : d.k === 'd' ? skins[d.o] : undefined;
       let look = focus, near = Infinity, mood = 'calm';
       for (const m of movers) {
@@ -428,8 +474,10 @@ export class Renderer {
         c.strokeStyle = '#ff7a3c'; c.lineWidth = 0.18; circle(c, e); c.stroke();
       }
     }
-    if (g.deck) this.mess(c, state, w);
-    if (w.pull) {
+    if (g.deck || g.twist) this.mess(c, state, w);
+    if (w.laps) this.funnel(c);
+    if (state.opts.goal?.stay === 15) { c.fillStyle = `rgba(120,255,140,${this.calm ? 0.2 : 0.14 + 0.09 * Math.sin(this.now * 3)})`; c.beginPath(); c.arc(0, 0, RINGS.fifteen, 0, TAU); c.arc(0, 0, 0.9, 0, TAU, true); c.fill(); }
+    if (w.pull && !w.laps) {
       for (let i = 0; i < 3; i++) {
         c.save(); c.rotate((this.calm ? 0 : this.now * 0.9) + i * TAU / 3);
         c.strokeStyle = 'rgba(190,150,255,.5)'; c.lineWidth = 0.16; c.lineCap = 'round'; c.beginPath();
@@ -459,6 +507,15 @@ export class Renderer {
   }
 
   /** What Dodgy Deck cards have done to the board. */
+  funnel(c) {
+    for (let i = 0; i < 12; i++) { c.fillStyle = `rgba(16,4,40,${0.05 + i * 0.012})`; circle(c, 12 - i * 0.92); c.fill(); }
+    c.lineCap = 'round';
+    for (let k = 0; k < 3; k++) {
+      c.save(); c.rotate((this.calm ? 0 : -this.now * 0.6) + k * TAU / 3); c.strokeStyle = 'rgba(255,226,120,.42)'; c.lineWidth = 0.14; c.beginPath();
+      for (let a = 0; a < 9; a += 0.15) c.lineTo(Math.cos(a) * 11.4 * Math.exp(-a * 0.26), Math.sin(a) * 11.4 * Math.exp(-a * 0.26));
+      c.stroke(); c.restore();
+    }
+  }
   mess(c, state, w) {
     if (state.flip) {
       c.fillStyle = 'rgba(255,92,74,.22)'; circle(c, RINGS.fifteen); c.fill();
@@ -466,7 +523,8 @@ export class Renderer {
       c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '1.05px "Lilita One", sans-serif';
       for (const a of [0, Math.PI]) for (const [r, t, s] of [[10, '15', '#2f8f3a'], [2.7, '5', '#c8302a']]) { c.save(); c.rotate(a); c.translate(0, r); c.fillStyle = s; circle(c, 0.95); c.fill(); c.fillStyle = '#fff'; c.fillText(t, 0, 0.05); c.restore(); }
     }
-    for (const p of w.patches) {
+    for (const p of w.patches ?? []) {
+      if (p.k < 1 && !this.g.deck) { for (const [r, s] of [[p.r, 'rgba(120,64,10,.45)'], [p.r - 0.14, 'rgba(255,226,120,.6)'], [p.r * 0.6, 'rgba(255,250,214,.5)']]) { c.fillStyle = s; c.beginPath(); c.ellipse(p.x, p.y, r, r * 0.94, 0.4, 0, TAU); c.fill(); } c.strokeStyle = 'rgba(255,255,255,.9)'; c.lineWidth = 0.16; c.beginPath(); c.arc(p.x, p.y, p.r * 0.78, 3.5, 4.6); c.stroke(); continue; }
       for (const [r, s] of [[p.r, 'rgba(120,66,10,.75)'], [p.r - 0.14, 'rgba(240,165,42,.8)'], [p.r * 0.62, 'rgba(255,200,90,.45)']]) { c.fillStyle = s; c.beginPath(); for (let i = 0; i < 24; i++) { const a = i / 24 * TAU, k = r * (1 + 0.05 * Math.sin(a * 5 + p.x)); c.lineTo(p.x + Math.cos(a) * k, p.y + Math.sin(a) * k); } c.fill(); }
       c.fillStyle = '#fff8e0'; for (const [a, d, r] of [[0.6, 1.5, 0.2], [1.1, 1.65, 0.13], [3.4, 1.4, 0.24], [3.9, 1.6, 0.14], [5, 0.7, 0.12]]) { circle(c, r, p.x + Math.cos(a) * d, p.y + Math.sin(a) * d); c.fill(); }
     }
@@ -475,7 +533,7 @@ export class Renderer {
       c.save(); circle(c, RINGS.edge); c.clip(); c.lineCap = 'round'; c.lineWidth = 0.3;
       for (let i = 0; i < 9; i++) {
         const u = (t + i * 0.37) % 1, x = way * (u * 32 - 16), y = -10 + i * 2.5;
-        c.globalAlpha = 0.55 * Math.sin(u * Math.PI); c.strokeStyle = '#b8cf5a'; c.beginPath();
+        c.globalAlpha = 0.55 * Math.sin(u * Math.PI); c.strokeStyle = this.g.deck ? '#b8cf5a' : '#dfe8ff'; c.beginPath();
         for (let k = 0; k <= 8; k++) c.lineTo(x + way * k * 0.45, y + Math.sin(k * 0.9 + i + t * 6) * 0.35);
         c.stroke();
       }

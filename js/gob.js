@@ -54,6 +54,7 @@ export const GOB = {
     lavvy: ['What’s that floating? Don’t touch it.', 'Nobody flushed. NOBODY FLUSHED.', 'I’ve been in nicer toilets. In PRISON.'],
   },
   wear: {
+    sleuth: ['Elementary, my dear dickhead.', 'I deduce that you’re shit.', 'Cracked the case. Couldn’t crack a twenty.'],
     tache: ['Nice disguise. Still a tit.', 'I know it’s you, dickhead. We ALL know.'], cone: ['A cone. On a cone. Fitting.', 'Did you nick that pissed?'],
     bag: ['Best you’ve ever looked, that.', 'Bag’s doing us all a favour.'], pants: ['Are those CLEAN? …Oh God, they’re not.', 'There’s a skidmark on your forehead.'],
     clown: ['Finally dressed for how you play.', 'You didn’t need the nose, clownshoes.'], pirate: ['Arrr, you’re shit.', 'One eye explains the aiming.'],

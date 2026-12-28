@@ -189,7 +189,7 @@ test('every character has a full script and nobody clashes', () => {
   assert.equal(discById('nobody').id, DISCS[0].id);
   const ids = [...DISCS, ...BOARDS, ...DISGUISES, ...DEATHS].map(b => b.id);
   assert.equal(new Set(ids).size, ids.length, 'unlocks are tracked by id, so ids must be unique');
-  const known = /^(wins|losses|twenties|played|modes|winHard|winOnline|ditched|died|cup_won|cup_beat|win_(\w+))$/;
+  const known = /^(wins|losses|twenties|played|modes|winHard|winOnline|ditched|died|cup_won|cup_beat|boss_gold|win_(\w+))$/;
   for (const i of [...BOARDS, ...DISGUISES, ...DEATHS]) if (i.need) { const m = known.exec(i.need.stat); assert.ok(m, i.need.stat); if (m[2]) assert.ok(GAMES.some(g => g.id === m[2]), i.need.stat); }
   assert.ok(!DISGUISES[0].need && !DEATHS[0].need);
   const [p, r] = dress(pair('ryan', 'ryan'), [{ wear: 'cone', die: 'nonsense' }]);

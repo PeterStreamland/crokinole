@@ -73,6 +73,11 @@ function make(cfg) {
         discs = discs.filter(d => d.id !== sim.shooter.id && !sim.struck.has(d.id));
         s.note = { text: missed ? 'No contact, disc removed' : 'Missed the 15 circle, disc removed', kind: 'bad', by: me };
       }
+      if (s.laps) {   // Coin Funnel: it's how many times you go round that counts, not going in
+        const n = valid && sim.shooter.out === 'hole' ? Math.floor(Math.abs(sim.quarters ?? 0) / 4) : 0;
+        s.laps[me] += n; s.gained = [0, 0];
+        if (valid) s.note = sim.shooter.out === 'ditch' ? { text: 'Straight off the side', kind: 'bad', by: me } : { text: n ? `${n} lap${n > 1 ? 's' : ''}, ${n * 5} points` : 'Didn’t go round once', kind: n > 2 ? 'great' : n ? 'info' : 'bad', by: me };
+      }
       s.discs = discs.filter(d => len(d) + d.r < RINGS.line);
       s.nextId++;
       s.left[me]--;
@@ -101,7 +106,7 @@ function make(cfg) {
         }
         return out;
       }
-      const out = [s.twenties[0] * 20, s.twenties[1] * 20];
+      const out = s.laps ? s.laps.map(n => n * 5) : [s.twenties[0] * 20, s.twenties[1] * 20];
       for (const d of s.discs) out[d.o] += ringValue(d);
       if (s.bump) for (const o of s.bump) if (o >= 0) out[o] += 5;
       return out;
@@ -139,7 +144,7 @@ function make(cfg) {
       return {
         big: g.points(s),
         left: s.left,
-        tags: cfg.score === 'curl' ? ['', ''] : s.twenties.map(n => (n ? `20 × ${n}` : '')),
+        tags: cfg.score === 'curl' ? ['', ''] : s.laps ? s.laps.map(n => (n ? `${n} lap${n > 1 ? 's' : ''}` : '')) : s.twenties.map(n => (n ? `20 × ${n}` : '')),
         center: `${s.match[0]} – ${s.match[1]}`,
         under: s.round > s.opts.length ? 'Extra round' : `${cfg.roundName ?? 'Round'} ${s.round} of ${s.opts.length}`,
       };

@@ -13,6 +13,7 @@ import { voice, pick, versus, rows, deck, TWIN } from './lines.js';
 import { CARDS, cards as DECK, cardById, perkById } from './games/cards.js';
 import { cardEl, paintIcon } from './cardart.js';
 import { makeCup } from './cupscreen.js';
+import { makeTale } from './storyscreen.js';
 import { pixelate } from './pixel.js';
 import { Scene, bust, logo } from './scene.js';
 import { SPEECH } from './cast.js';
@@ -21,7 +22,7 @@ const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
 const click = (n, fn) => n.addEventListener('click', e => { wake(); play('tap'); fn(e); });
 
-const SCREENS = ['home', 'select', 'lobby', 'match', 'result', 'cup'];
+const SCREENS = ['home', 'select', 'lobby', 'match', 'result', 'cup', 'tale'];
 const show = id => { if (id !== 'match') lieFlat(null); for (const s of SCREENS) $(s).hidden = s !== id; hush(); restage(); };
 const bare = who => who.id.replace('-alt', '');
 const actor = (who, more) => ({ id: bare(who), look: who.id.endsWith('-alt') ? 'alt' : '', wear: who.wear, evil: who.evil, ...more });
@@ -44,7 +45,9 @@ function lieFlat(seat) {
 
 // Staging ----------------------------------------------------------------
 const scene = new Scene($('scene'));
-let splashing = null, ending = null;
+let splashing = null, ending = null, setting = null;   // setting: the story world we're in, if any
+const put = o => scene.set({ ...o, where: setting });
+const labels = () => { $('go-cup').textContent = cup.label(); };
 
 /** Two people facing each other inside an empty box on the page. */
 function duo(box, people) {
@@ -58,12 +61,13 @@ function restage() {
   if (splashing) {
     const px = Math.min(W / 205, H * 0.5 / 172, 3), floor = H * 0.74, x = Math.min(W * 0.25, 74 * px);
     $('splash').style.setProperty('--head', `${floor - 172 * px}px`); $('splash').style.setProperty('--floor', `${floor}px`);
-    return scene.set({ floor, px, actors: splashing.map((s, i) => actor(s, { x: W / 2 + (i ? x : -x), flip: i === 1 })) });
+    return put({ floor, px, actors: splashing.map((s, i) => actor(s, { x: W / 2 + (i ? x : -x), flip: i === 1 })) });
   }
   if (on === 'select') return scene.set(duo($('select-stage'), stand));
   if (on === 'lobby') return scene.set(duo($('lobby-stage'), [actor(mates('chav')[0]), { id: 'maureen', look: 'shadow' }]));
-  if (on === 'result' && ending) return scene.set(duo($('result-stage'), ending));
+  if (on === 'result' && ending) return put(duo($('result-stage'), ending));
   if (on === 'cup') return scene.set(duo($('cup-stage'), cup.cast()));
+  if (on === 'tale') return put(duo($('tale-stage'), tale.cast()));
   const col = $(on).getBoundingClientRect(), room = col.left;
   if (on === 'home') {
     const floor = low ? H * 0.8 : document.querySelector('.modes').getBoundingClientRect().top - 2, px = Math.min(2.4, (floor - 60) / 172), two = mates('chav');
@@ -73,19 +77,19 @@ function restage() {
   if (on === 'match') {
     const st = document.querySelector('.stage').getBoundingClientRect(), skins = playing ?? [], say = $('say').style;
     if (wide) {   // board down one side, everything else down the other, with them standing in the gap
-      const l = document.querySelector('.under').getBoundingClientRect(), floor = document.querySelector('.controls').getBoundingClientRect().top - (low ? 0 : 6);
+      const l = (document.querySelector('#goal:not([hidden])') ?? document.querySelector('.under')).getBoundingClientRect(), floor = document.querySelector('.controls').getBoundingClientRect().top - (low ? 0 : 6);
       const hats = skins.some(s => s.wear && s.wear !== 'none'), px = Math.max(0.6, Math.min((floor - l.bottom - (low ? 0 : 84)) / (hats ? 192 : 172), l.width / 215)), gap = Math.min(l.width * 0.27, 125 * px), mid = l.left + l.width / 2;
       const xs = [mid - gap, mid + gap];
       $('say').classList.toggle('above', !low);
       say.setProperty('--y', low ? '8px' : `${floor - (hats ? 196 : 176) * px}px`);
       spots = low ? [st.left + st.width / 2, st.left + st.width / 2] : xs;
-      return scene.set({ floor, px, actors: skins.map((s, i) => actor(s, { x: xs[i], flip: i === 1 })) });
+      return put({ floor, px, actors: skins.map((s, i) => actor(s, { x: xs[i], flip: i === 1 })) });
     }
     // Phones: they loom behind the board, one in each corner.
     const px = Math.min(st.width / 205, 1.9), feet = st.top + 166 * px, inset = 38 * px;
     say.setProperty('--y', `${st.top + 2}px`); $('say').classList.remove('above');
     spots = [st.left + st.width / 2, st.left + st.width / 2];
-    return scene.set({ floor: Math.min(H - 60, st.bottom), px, actors: skins.map((s, i) => actor(s, { x: i ? st.right - inset : st.left + inset, feet, flip: i === 1 })) });
+    return put({ floor: Math.min(H - 60, st.bottom), px, actors: skins.map((s, i) => actor(s, { x: i ? st.right - inset : st.left + inset, feet, flip: i === 1 })) });
   }
   scene.set({ floor: H * 0.8, px: base });
 }
@@ -169,7 +173,7 @@ function goHome() {
   link?.close(); link = null;
   history.replaceState(null, '', location.pathname + location.search);
   show('home');
-  $('go-cup').textContent = cup.label();
+  labels();
   requestAnimationFrame(() => { $('games').scrollLeft = GAMES.indexOf(game) * $('games').clientWidth; paintHome(); });
 }
 
@@ -245,7 +249,7 @@ function lockerSheet() {
     const open = unlocked(b), cv = el('canvas');
     const n = el('button', { className: `${open ? '' : 'locked'} ${profile[key] === b.id ? 'on' : ''} ${shelf}` }, cv, el('span', { textContent: b.name }));
     n.setAttribute('aria-pressed', profile[key] === b.id); n.setAttribute('aria-disabled', !open);
-    if (!open) n.append(el('small', { textContent: `${b.need.text} (${Math.min(statValue(b.need.stat), b.need.n)}/${b.need.n})` }));
+    if (!open) n.append(el('small', { textContent: `${b.need.text}${shelf === 'board' ? ' or beat its world in Story mode' : ''} (${Math.min(statValue(b.need.stat), b.need.n)}/${b.need.n})` }));
     click(n, () => { if (!open) return; profile[key] = b.id; save(); paintHome(); restage(); lockerSheet(); });
     grid.append(n);
     if (shelf === 'board') { jobs.push([0, () => boardShot(cv, GAMES[0], b)]); if (b.about && open) n.append(el('small', { textContent: b.about })); }
@@ -438,6 +442,8 @@ function launch(o, splash = true) {
   if (o.kind !== 'online') o.names = titles(o.skins);
   closeSheet();
   current?.stop();
+  setting = o.tale ? o.state.opts.board : null;
+  $('goal').hidden = !o.tale?.goal; $('goal').textContent = o.tale?.goal ?? ''; $('match').classList.toggle('puzzle', !!o.g.puzzle);
   playing = o.skins; splashing = splash ? o.skins : null;
   document.body.classList.toggle('splashing', splash);
   show('match');
@@ -454,6 +460,7 @@ function launch(o, splash = true) {
   $('taunt').textContent = o.flat ? 'Oi!' : 'Trash talk'; $('taunt').setAttribute('aria-label', 'Trash talk');
   (o.flat ? $('match') : document.body).append($('flash'));
   $('spin').hidden = !o.g.spin;
+  if (o.g.puzzle) { $('taunt').textContent = 'Hint'; $('taunt').removeAttribute('aria-label'); }
   const begin = () => { current = new Match({ ...o, view, ui, paused: false }); ui.zoomed(current); };
   if (!splash) return begin();
   const z = $('splash');
@@ -463,6 +470,7 @@ function launch(o, splash = true) {
   if (Math.random() < 0.5) { chat[0] = pick(voice(o.skins[0]).intro); chat[1] = versus(o.skins[1], o.skins[0]) ?? chat[1]; }
   if (Math.random() < 0.5) { const [, open, reply] = pick(rows(o.skins).filter(r => r[0] === 0)); chat[0] = open; chat[1] = reply; }
   if (o.cup && !o.resumed) { chat[1] = pick(o.skins[1].evil ? TWIN : deck(o.skins[1]).boast); if (Math.random() < 0.5) chat[0] = pick(voice(o.skins[0]).intro); }
+  if (o.tale) { chat[1] = o.tale.boast; if (Math.random() < 0.5) chat[0] = pick(voice(o.skins[0]).intro); }
   [...z.querySelectorAll('.half')].forEach((h, p) => {
     h.querySelector('b').textContent = titles(o.skins)[p];
     const l = h.querySelector('p'); l.textContent = chat[p]; l.style.color = tint(o.skins[p]);
@@ -558,11 +566,13 @@ const ui = {
     openSheet(el('h2', { textContent: `${m.names[1 - m.me]} ran away` }), el('p', { textContent: 'They left the match. We’re calling that a moral victory.' }), button('Home', 'yellow', closeSheet));
   },
   over(m) {
+    if (m.g.puzzle) return tale.puzzled(m, m.state.winner === 0);
     const s = m.state, w = s.winner, draw = w < 0, mine = m.kind === 'local' || w === m.me;
     bump('played'); bump(`play_${m.g.id}`);
     if (m.kind !== 'local' && !draw && w === m.me) { bump('wins'); bump(`win_${m.g.id}`); if (m.kind === 'online') bump('winOnline'); if (m.level === 'hard') bump('winHard'); }
     if (m.kind !== 'local' && !draw && w !== m.me) bump('losses');
     if (m.cup) cup.finish(draw ? null : w === m.me);
+    if (m.tale) tale.finish(m, draw ? null : w === m.me);
     save();
     closeSheet();
     $('res-title').textContent = draw ? 'Dead heat!' : m.kind === 'local' ? `${m.names[w]} wins!` : mine ? 'You win!' : 'You lose!';
@@ -578,6 +588,7 @@ const ui = {
     $('again').disabled = false; $('again').textContent = 'Rematch';
     if (m.kind === 'online' && link?.peerGone) { $('again').disabled = true; $('again').textContent = 'They’ve gone home'; }
     if (m.cup) $('again').textContent = cup.after();
+    if (m.tale) $('again').textContent = tale.after(!draw && w === m.me);
     show('result'); scene.say(!draw && !mine ? 1 : 0, 2200);
     play(mine && !draw ? 'win' : 'lose'); buzz([40, 60, 90]);
   },
@@ -732,15 +743,15 @@ function bindControls() {
 
   click($('zoom-in'), () => current?.zoomBy(1.5));
   click($('zoom-out'), () => current?.zoomBy(current.view.zoom < 1.6 ? 0 : 1 / 1.5));
-  const talk = () => { if (current) current.taunt(current.kind === 'local' ? current.state.turn : current.me); };
+  const talk = () => { if (current?.g.puzzle) tale.hint(current); else if (current) current.taunt(current.kind === 'local' ? current.state.turn : current.me); };
   click($('taunt'), talk); click($('near'), talk);
   for (const p of [0, 1]) $(`plate${p}`).addEventListener('click', () => { wake(); current?.taunt(p); });
   click($('pause'), () => {
-    const g = current.g, perks = g.deck ? current.state.opts.perks : [[], []], cup1 = current.cup;
+    const g = current.g, perks = g.deck ? current.state.opts.perks : [[], []], cup1 = current.cup, story = current.tale, hint = g.puzzle ? ['Aim, pull back and let go, like in any other game.', 'You start a fresh go as soon as you miss, with your disc and your aim left where they were.', 'After three misses, the Hint button shows you a shot that works.'] : g.help;
     const told = [0, 1].flatMap(p => (perks[p].length ? [el('h3', { textContent: `${current.names[p]}’s perks` }), el('ul', {}, ...perks[p].map(id => el('li', { textContent: `${perkById(id).name}: ${perkById(id).text}` })))] : []));
-    openSheet(el('h2', { textContent: g.name }), ...told, ...(told.length ? [el('h3', { textContent: 'Rules' })] : []), el('ul', {}, ...g.help.map(t => el('li', { textContent: t }))),
+    openSheet(el('h2', { textContent: g.name }), ...told, ...(told.length ? [el('h3', { textContent: 'Rules' })] : []), el('ul', {}, ...hint.map(t => el('li', { textContent: t }))),
       seg('Sound', [{ v: true, t: 'On' }, { v: false, t: 'Off' }], profile.sound, v => { profile.sound = v; save(); }),
-      button('Keep playing', 'yellow', closeSheet), button(cup1 ? 'Save and leave' : 'Leave match', '', () => { onSheetClose = null; closeSheet(); goHome(); }));
+      button('Keep playing', 'yellow', closeSheet), button(cup1 ? 'Save and leave' : story ? 'Back to the story' : 'Leave match', '', () => { onSheetClose = null; closeSheet(); if (story) { current.stop(); tale.open(); } else goHome(); }));
   });
 }
 
@@ -748,6 +759,7 @@ click($('go-online'), () => { if (!onlineBlocked()) setupSheet('host'); });
 click($('go-local'), () => setupSheet('local'));
 click($('go-cpu'), () => setupSheet('cpu'));
 click($('go-cup'), () => cup.enter());
+click($('go-tale'), () => tale.enter());
 click($('open-rules'), () => rulesSheet(game));
 click($('open-locker'), lockerSheet);
 click($('open-settings'), settingsSheet);
@@ -773,6 +785,7 @@ click($('again'), () => {
   }
   const m = current;
   if (m.cup) return cup.open();
+  if (m.tale) return tale.open();
   launch({ g: m.g, state: m.g.init(m.state.opts, 1 - m.state.first), kind: m.kind, me: 0, level: m.level, guideMode: m.guideMode, skins: m.skins }, false);
 });
 for (const b of document.querySelectorAll('[data-home]')) click(b, goHome);
@@ -791,11 +804,19 @@ const cup = makeCup({
   select() { plan = { kind: 'cup', g: DECK }; openSelect(); },
   launch(o) { launch({ g: DECK, kind: 'cpu', me: 0, guideMode: profile.guide, cup: true, ...o }, !o.resumed); },
 });
+const tale = makeTale({
+  $, el, click, button, openSheet, closeSheet, goHome, pick, actor, profile, save, bump, play, myFit, say: speak, toast: (...a) => ui.toast(...a),
+  show(id) { setting = tale.place(); show(id); },
+  restage(where) { setting = where; restage(); },
+  onClose(fn) { onSheetClose = fn; },
+  paintBoard(cv, id) { boardShot(cv, GAMES[0], boardById(id)); },
+  launch(o, splash) { launch({ kind: 'cpu', me: 0, guideMode: profile.guide, ...o }, splash); },
+});
 buildHome();
 bindControls();
 const start = () => { logo($('logo')); goHomeQuiet(); const c = codeAtLoad; if (!rejoin() && c) joinWith(c); };
 const codeAtLoad = invited();
-function goHomeQuiet() { show('home'); $('go-cup').textContent = cup.label(); requestAnimationFrame(() => { $('games').scrollLeft = GAMES.indexOf(game) * $('games').clientWidth; paintHome(); }); }
+function goHomeQuiet() { setting = null; show('home'); labels(); requestAnimationFrame(() => { $('games').scrollLeft = GAMES.indexOf(game) * $('games').clientWidth; paintHome(); }); }
 // Canvas text needs the fonts in place before the boards are painted.
 Promise.race([Promise.all(['16px "Lilita One"', '16px "Jersey 10"'].map(f => document.fonts.load(f))), new Promise(r => setTimeout(r, 1500))]).then(start, start);
 

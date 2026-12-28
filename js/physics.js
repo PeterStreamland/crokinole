@@ -18,11 +18,14 @@ const MAX_STEPS = 480 * 14;
  *   rail, railE,              solid cushion at this radius (0 = none)
  *   pull, horizon             black hole: acceleration, and the radius where nothing can rest
  *   wind: {x,y}               steady push on anything moving. Keep it well under the friction
+ *   laps                      true to count how many times the shooter goes round the middle
+ *   blast: {reach, kick}      how big the bombs are
  *   patches: [{x,y,r,k}],     puddles: friction is multiplied by k inside them
  * }
  * Disc: { id, x, y, r, m, o (owner 0/1/-1), k (kind) }
  * A disc can also have, for one shot: f (friction multiplier), sticky (stops at the first thing it touches),
- * ghost (ignores pegs), seek (drifts to the nearest opposing disc), bomb (goes off at the first thing it touches),
+ * ghost (ignores pegs), seek (drifts to the nearest opposing disc), bomb (goes off at the first thing it touches, and
+ * if it's 2 there's nothing left of the disc afterwards),
  * eggs ([id, id], two little discs that pop out at the first disc it touches).
  */
 export class Sim {
@@ -103,6 +106,7 @@ export class Sim {
     }
 
     if (this.births) this.hatch();
+    if (this.bangs) { for (const d of this.bangs) { const i = live.indexOf(d); if (i >= 0) { d.out = 'bang'; live.splice(i, 1); } } this.bangs = null; }
 
     for (let i = live.length - 1; i >= 0; i--) {
       const d = live[i];
@@ -122,11 +126,19 @@ export class Sim {
       }
     }
 
+    if (w.laps && !this.shooter.out) this.lap(this.shooter);
     this.steps++;
     if ((!moving && !live.some(d => d.vx !== 0 || d.vy !== 0)) || this.steps > MAX_STEPS) {
       for (const d of live) { d.vx = 0; d.vy = 0; }
       this.done = true;
     }
+  }
+
+  /** Counts quarter turns round the middle, one way positive and the other negative. */
+  lap(d) {
+    const q = d.x >= 0 ? (d.y >= 0 ? 0 : 3) : (d.y >= 0 ? 1 : 2), was = this.quarter ?? q, by = (q - was + 4) % 4;
+    if (by === 1) this.quarters = (this.quarters ?? 0) + 1; else if (by === 3) this.quarters = (this.quarters ?? 0) - 1;
+    this.quarter = q;
   }
 
   /** Rewinds to the exact moment of contact so fast shots still come off at the right angle. */
@@ -174,7 +186,7 @@ export class Sim {
   touched(d, nx, ny) {
     if (d.sticky) { d.vx = 0; d.vy = 0; }
     if (d.eggs) { (this.births ??= []).push({ d, ids: d.eggs, nx, ny }); d.eggs = null; }
-    if (d.bomb) { d.bomb = false; this.blast(d); }
+    if (d.bomb) { const once = d.bomb === 2; d.bomb = false; this.blast(d, this.w.blast?.reach, this.w.blast?.kick); if (once) (this.bangs ??= []).push(d); }
   }
 
   /** Throws everything nearby outwards. */

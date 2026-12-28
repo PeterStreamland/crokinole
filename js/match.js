@@ -93,7 +93,7 @@ export class Match {
     else if (plot) this.actTimer = setTimeout(() => { if (!this.stopped) this.run(plot, null); }, plot.act === 'pick' ? 700 : 1100);
     else if (this.kind === 'cpu') { this.thinking = think(g, state, this.level); this.thought = null; this.thinkFor = 0; }
     this.dirty = true;
-    if (!keep && !this.choosing) this.mutter();
+    if (!keep && !this.choosing && !g.puzzle) this.mutter();
   }
 
   disc(id) { return this.state.discs.find(d => d.id === id); }
@@ -132,11 +132,25 @@ export class Match {
     this.announce();
   }
 
+  /** Has another go at the same puzzle, with the disc and the aim left where they were. */
+  again(state) {
+    if (this.stopped) return;
+    this.state = state; this.beginTurn(this.aimed); this.tip = this.told;
+    if (this.aimed) this.quip(1, 'taunt', 0.35);
+  }
+  /** Marks a shot that works: where from, which way, and how far to pull back. */
+  showTip(s) {
+    this.pos = { x: s[0] / 1e4, y: s[1] / 1e4 }; this.angle = Math.atan2(s[3], s[2]);
+    this.tip = this.told = { x: this.pos.x, y: this.pos.y, a: this.angle, p: s[4] / 1000 };
+    this.ui.slid(this); this.touched();
+  }
+
   shotNow(p) { return makeShot(this.pos, this.angle, p, { s: this.g.spin || this.g.bends?.(this.state) ? this.spin : 0, id: this.sel }); }
 
   fire(p) {
     if (!this.canAct) return;
     if (this.place.type === 'arc' && !this.g.canPlace(this.state, this.pos)) { this.ui.toast('No room there. Slide your disc along the line'); play('bad'); return; }
+    this.aimed = { pos: this.pos, angle: this.angle };
     this.run(this.shotNow(p), null);
   }
 
@@ -151,7 +165,7 @@ export class Match {
     if (this.kind === 'online' && mine) this.online.shot(shot, after);
     this.ui.firing();
     this.pending = after;
-    this.sim = setup(g, state, shot);
+    this.sim = setup(g, state, shot); this.tip = null;
     this.wait = 0; this.acc = 0; this.linger = 0; this.binned = 0; this.near = Infinity; this.welly = shot.p > 930;
     if (this.place.type === 'arc') this.pos = null;
     this.gain = (after.gained ?? [0, 0]).slice();
@@ -524,7 +538,7 @@ export class Match {
 
   scene() {
     const { state, sim, skins } = this;
-    const s = { state, skins, striker: skins[state.turn], faces: profile.faces, shooter: sim?.shooter?.id, target: this.mark };
+    const s = { state, skins, striker: skins[state.turn], faces: profile.faces, shooter: sim?.shooter?.id, target: this.mark, tip: this.tip };
     if (sim) { s.discs = sim.live; return s; }
     s.discs = state.discs;
     if (state.phase !== 'aim' || !this.pos) return s;

@@ -1,6 +1,7 @@
 // The harbour behind every screen, and whoever is standing in it.
 import { pixelate } from './pixel.js';
 import { sprite, W, PAD } from './cast.js';
+import { place } from './places.js';
 
 const TAU = Math.PI * 2;
 const rng = seed => () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
@@ -68,13 +69,15 @@ export class Scene {
   }
   /**
    * floor: page y people stand on. px: page pixels per art pixel.
+   * where: a story world to stand in, instead of the harbour.
    * actors: [{ id, look, x, feet?, flip, mood }] with x and feet in page pixels.
    */
-  set({ floor, px, actors = [] }) {
+  set({ floor, px, actors = [], where = null }) {
     const dpr = devicePixelRatio || 1, snap = Math.max(1, Math.round(px * dpr * 2) / 2) / dpr;
     this.px = snap;
-    const w = Math.ceil(innerWidth / snap), h = Math.ceil(innerHeight / snap), f = Math.round(floor / snap), id = `${w}x${h}:${f}`;
-    if (id !== this.bgId) { this.bg = harbour(w, h, f); this.bgId = id; this.cv.width = w; this.cv.height = h; this.cv.style.width = `${w * snap}px`; this.cv.style.height = `${h * snap}px`; }
+    const w = Math.ceil(innerWidth / snap), h = Math.ceil(innerHeight / snap), f = Math.round(floor / snap), id = `${w}x${h}:${f}:${where ?? ''}`;
+    if (id !== this.bgId) { this.bg = where ? place(where, w, h, f) : harbour(w, h, f); this.bgId = id; this.cv.width = w; this.cv.height = h; this.cv.style.width = `${w * snap}px`; this.cv.style.height = `${h * snap}px`; }
+    this.where = where;
     this.actors = actors.map((a, i) => {
       const was = this.actors[i], same = was && was.id === a.id;
       return { ...a, talk: same ? was.talk : 0, act: same ? was.act : null, X: Math.round(a.x / snap - W / 2), Y: Math.round((a.feet ?? floor) / snap) - FEET };
@@ -93,14 +96,16 @@ export class Scene {
       const mood = a.act && a.act.until > now ? a.act.mood : a.mood ?? 'idle';
       return mood + (mood === 'win' ? (this.calm ? 1 : Math.floor(now / 300) % 2) : (beat + i) % 2);
     });
-    const wave = this.calm ? 0 : Math.floor(now / 440), key = `${frames}|${wave}`;
+    const wave = this.calm || this.where ? 0 : Math.floor(now / 440), key = `${frames}|${wave}`;
     if (key === this.key) return;
     this.key = key;
     const c = this.c;
     c.drawImage(this.bg, 0, 0);
     // Glints drifting on the water.
+    if (!this.where) {
     const f = +this.bgId.split(':')[1], sea = Math.max(24, f - 64), r = rng(5);
     for (let i = 0; i < this.cv.width / 9; i++) { const x = r() * this.cv.width, y = sea + 3 + r() * 44; if ((i + wave) % 4 === 0) { c.fillStyle = i % 3 ? '#8f8ee0' : '#ffe9b8'; c.fillRect(Math.round(x + wave % 5), Math.round(y), 3 + i % 3, 1); } }
+    }
     this.actors.forEach((a, i) => {
       c.fillStyle = 'rgba(14,6,30,.5)'; c.fillRect(a.X + 32, a.Y + FEET - 2, 58, 3); c.fillRect(a.X + 38, a.Y + FEET + 1, 46, 1);
       const hop = frames[i] === 'win1' && !this.calm ? 3 : 0;

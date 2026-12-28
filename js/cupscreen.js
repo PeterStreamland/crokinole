@@ -99,7 +99,7 @@ export function makeCup(ui) {
   }
 
   const cup = {
-    label: () => { const r = run(); return r ? (r.step === 'champion' ? 'Collect your plunger' : `Tournament: ${rival(r).stage.name}`) : 'Enter the tournament'; },
+    label: () => { const r = run(); return r ? (r.step === 'champion' ? 'Your plunger!' : r.stage < STAGES.length ? `Cup: ${r.stage + 1} of ${STAGES.length}` : 'Tournament') : 'Tournament'; },
     enter() {
       if (run()) return cup.open();
       const t = TIERS[Math.min(statValue('cup_won'), TIERS.length - 1)];

@@ -264,11 +264,11 @@ button.card:active{transform:translateY(2px)}
 .flat .effects button{width:34px;height:34px}.flat .zoom{right:6px;bottom:4px}.flat .zoom .btn{width:38px;min-height:38px;font-size:30px}
 
 /* Tournament */
-.cup-btn{grid-column:1/-1;background:#8f2f6a;box-shadow:inset 3px 3px 0 #e06fb0,inset -3px -3px 0 #54143c,0 0 0 3px var(--ink);text-shadow:2px 2px 0 #54143c}
-#cup{gap:8px}#cup .bar h2{flex:1;font-size:33px;white-space:nowrap}
+.cup-btn{background:#8f2f6a;box-shadow:inset 3px 3px 0 #e06fb0,inset -3px -3px 0 #54143c,0 0 0 3px var(--ink);text-shadow:2px 2px 0 #54143c}
+.trip{gap:8px}.trip .bar h2{flex:1;font-size:33px;white-space:nowrap}
 .lives{display:flex;gap:5px}
 .lives i{width:20px;height:18px;background:#ff3f5f;clip-path:polygon(50% 100%,0 45%,0 18%,18% 0,36% 0,50% 16%,64% 0,82% 0,100% 18%,100% 45%)}
-#cup-stage{min-height:128px}
+.trip .versus{min-height:128px}
 .cup-side{flex:0 1 auto;min-height:0;display:flex;flex-direction:column;gap:9px}
 .ladder{list-style:none;margin:0;padding:3px;display:grid;grid-template-columns:repeat(6,1fr);gap:9px;flex:none}
 .ladder li{position:relative;height:50px;overflow:hidden;background:var(--plum);box-shadow:0 0 0 3px var(--ink)}
@@ -288,6 +288,21 @@ button.card:active{transform:translateY(2px)}
 .options{display:grid;gap:14px;padding:3px}
 .perk-row{display:grid;grid-template-columns:repeat(auto-fill,minmax(78px,1fr));gap:11px;padding:3px}
 .perk-row .card{min-height:76px}
+.cup-body .said{color:#2f2a6a}.cup-body .said b{color:#8f2f6a}
+.cup-body .goal{font-size:25px;line-height:.98;color:#1f6a2a}
+.path{display:grid;grid-template-columns:repeat(10,1fr);gap:7px;padding:3px;flex:none}
+.path button{height:44px;font-size:29px;line-height:1;color:#fff;background:var(--plum);box-shadow:0 0 0 3px var(--ink);display:grid;place-items:center;padding:0;overflow:hidden;text-shadow:2px 2px 0 var(--ink)}
+.path .done{background:#2f7a3a}.path .star{color:#ffe23f}.path .boss{background:#8f2f6a}.path .boss.done{background:#2f7a3a}
+.path .shut{color:#6a5a80;background:#2a1c44;text-shadow:none}.path .shut canvas{filter:brightness(.3)}.path .on{box-shadow:0 0 0 4px var(--sun)}
+.path canvas{display:block;height:100%;width:100%;object-fit:cover}
+.count{font-size:30px;color:var(--sun);text-shadow:2px 2px 0 var(--ink)}
+.worlds{display:grid;gap:9px}
+.worlds button{display:flex;gap:11px;align-items:center;text-align:left;padding:5px 8px;background:#ead09a;color:var(--ink);box-shadow:0 0 0 3px var(--ink);margin:3px}
+.worlds canvas{width:52px;height:52px;flex:none}.worlds span{display:grid;line-height:1}.worlds b{font-size:25px;font-weight:400}.worlds small{font-size:19px;color:#5a3f4e}
+.worlds .on{background:#ffe27a}.worlds .shut{opacity:.55}.worlds .shut canvas{filter:brightness(.25)}
+.tale-btn{background:#2f6a8f;box-shadow:inset 3px 3px 0 #7fc4e6,inset -3px -3px 0 #16384f,0 0 0 3px var(--ink);text-shadow:2px 2px 0 #16384f}
+#match>.goal{margin:0;text-align:center;font-size:23px;line-height:.95;color:#fff;background:#1f6a2a;box-shadow:0 0 0 3px var(--ink);padding:5px 9px;text-shadow:2px 2px 0 var(--ink)}
+#match.puzzle .under,#match>.goal[hidden]{display:none}
 .cup-foot{display:grid;grid-template-columns:1fr auto;gap:14px;padding:3px;flex:none}
 .cup-foot:empty{display:none}@media(max-height:760px){[data-step=champion] .ladder{display:none}}.cup-foot .btn:only-child{grid-column:1/-1}
 
@@ -299,7 +314,7 @@ button.card:active{transform:translateY(2px)}
   .names b{font-size:25px}.picker{gap:7px}.picker button{min-height:36px;font-size:21px;padding:2px 9px}.roster{gap:7px}.dossier{padding:5px 10px;gap:4px}.mini .btn{min-height:42px}.slide,.slide i{height:46px}.slide i{width:46px;left:calc(var(--x)*(100% - 46px))}
 }
 @media(max-height:700px){#who-bio{display:none}}
-@media(max-height:760px){.hand,.deck #spin{height:72px}.hand .card canvas{height:30px}#cup-stage{min-height:112px}.effects button{width:36px;height:36px}.effects b{font-size:17px}.ladder li{height:42px}}
+@media(max-height:760px){.hand,.deck #spin{height:72px}.hand .card canvas{height:30px}.trip .versus{min-height:112px}.effects button{width:36px;height:36px}.effects b{font-size:17px}.ladder li{height:42px}}
 @media(max-width:480px){.picker button{padding:2px 1px;font-size:min(4.7vw,20px)}.deck .slide,.deck .slide i{height:44px}.deck .slide i{width:44px;left:calc(var(--x)*(100% - 44px))}.deck .notice{height:40px}}
 /* Wide windows: the stage goes on the left and the choices on the right. */
 @media(min-aspect-ratio:1/1){
@@ -312,11 +327,11 @@ button.card:active{transform:translateY(2px)}
   #match{max-width:none;display:grid;grid-template:auto auto 1fr/minmax(0,1fr) auto;gap:8px 18px;padding-left:calc(14px + env(safe-area-inset-left,0px));padding-right:calc(14px + env(safe-area-inset-right,0px))}
   .effects{flex-direction:column-reverse;max-width:none;max-height:210px;left:0}
   .stage{grid-area:1/2/4/3;height:calc(100dvh - 20px);aspect-ratio:1;margin:0}
-  .score{grid-area:1/1}.under{grid-area:2/1}.controls{grid-area:3/1;align-self:end}
+  .score{grid-area:1/1}.under,#match>.goal{grid-area:2/1}.controls{grid-area:3/1;align-self:end}
 }
 @media(min-aspect-ratio:1/1){
-  #cup{max-width:1060px;display:grid;grid-template:auto minmax(0,1fr)/minmax(0,1fr) minmax(0,1.1fr);gap:10px 26px}
-  #cup .bar{grid-column:1/-1}.cup-side{align-self:center;max-height:100%}
+  .trip{max-width:1060px;display:grid;grid-template:auto minmax(0,1fr)/minmax(0,1fr) minmax(0,1.1fr);gap:10px 26px}
+  .trip .bar{grid-column:1/-1}.cup-side{align-self:center;max-height:100%}
 }
 /* Leaves room under the disc to pull back into. */
 @media(min-aspect-ratio:5/4){.stage{height:calc(100dvh - clamp(50px,8.5vh,90px))!important}}

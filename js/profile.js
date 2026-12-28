@@ -8,7 +8,7 @@ const NAMES = ['Ace', 'Flick', 'Maple', 'Biscuit', 'Hopper', 'Peg', 'Dash', 'Moo
 
 const fresh = () => ({
   name: NAMES[Math.floor(Math.random() * NAMES.length)], disc: 'ryan', board: 'maple', counts: {}, wear: 'none', die: 'keel', wear2: 'none', die2: 'drama',
-  sound: true, buzz: true, faces: true, gob: true, guide: 'normal', game: 'crokinole', level: 'medium', stats: {}, seen: [], run: null, build: [], seats: 'side',
+  sound: true, buzz: true, faces: true, gob: true, guide: 'normal', game: 'crokinole', level: 'medium', stats: {}, seen: [], run: null, build: [], seats: 'side', tale: null,
 });
 
 export const profile = (() => {
@@ -25,7 +25,7 @@ export const statValue = k => {
   if (k === 'modes') return Object.keys(profile.stats).filter(s => s.startsWith('play_')).length;
   return profile.stats[k] ?? 0;
 };
-export const unlocked = item => !item.need || statValue(item.need.stat) >= item.need.n;
+export const unlocked = item => !item.need || statValue(item.need.stat) >= item.need.n || statValue(`boss_${item.id}`) > 0;   // beating a world gets you its board
 
 export function bump(k, n = 1) { profile.stats[k] = (profile.stats[k] ?? 0) + n; }
 
